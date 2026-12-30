@@ -66,6 +66,47 @@ function Split-IntoChunks([string]$Text, [int]$MaxLen = 420) {
   return ,$Chunks
 }
 
+function Translate-ChunkMultiProvider([string]$Chunk) {
+  $Esc = [System.Uri]::EscapeDataString($Chunk)
+  $Ua = @{ "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
+
+  # Proveedor 1: Google dict-chrome-ex (alta calidad y bloques amplios)
+  try {
+    $Url1 = "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=es&q=$Esc"
+    $Resp1 = Invoke-RestMethod -Uri $Url1 -Headers $Ua -TimeoutSec 10
+    if ($Resp1 -is [string] -and -not [string]::IsNullOrWhiteSpace($Resp1)) {
+      return [System.Net.WebUtility]::HtmlDecode($Resp1)
+    }
+    if ($Resp1 -is [System.Array] -and $Resp1.Length -gt 0) {
+      $Joined = ($Resp1 | ForEach-Object { if ($_ -is [System.Array]) { $_[0] } else { [string]$_ } }) -join ""
+      if (-not [string]::IsNullOrWhiteSpace($Joined)) {
+        return [System.Net.WebUtility]::HtmlDecode($Joined)
+      }
+    }
+  } catch {
+    # Caer a proveedor 2
+  }
+
+  # Proveedor 2 (Respaldo): MyMemory con parametro 'de=' (cuota gratuita 10x mayor)
+  $SubChunks = if ($Chunk.Length -gt 420) { Split-IntoChunks $Chunk 420 } else { @($Chunk) }
+  $OutParts = New-Object System.Collections.Generic.List[string]
+  foreach ($Sub in $SubChunks) {
+    $EscSub = [System.Uri]::EscapeDataString($Sub)
+    $Url2 = "https://api.mymemory.translated.net/get?q=$EscSub&langpair=en|es&de=ccnastudyhub@example.org"
+    $Resp2 = Invoke-RestMethod -Uri $Url2 -TimeoutSec 10
+    if ($Resp2 -and $Resp2.responseData -and $Resp2.responseData.translatedText) {
+      $Txt2 = [System.Net.WebUtility]::HtmlDecode([string]$Resp2.responseData.translatedText)
+      if ($Txt2 -match "MYMEMORY WARNING") {
+        throw "Cuota temporal de traducción alcanzada. Intenta de nuevo en unos minutos."
+      }
+      $OutParts.Add($Txt2)
+    } else {
+      throw "Respuesta vacía del proveedor de traducción."
+    }
+  }
+  return ($OutParts -join " ")
+}
+
 function Translate-EnToEs([string]$Text) {
   $Trimmed = $Text.Trim()
   if (-not $Trimmed) { return @{ ok = $true; translated = ""; cached = $true } }
@@ -73,21 +114,15 @@ function Translate-EnToEs([string]$Text) {
   $CachePath = Join-Path $TransCacheDir "$Hash.txt"
   if (Test-Path $CachePath -PathType Leaf) {
     $CachedText = [System.IO.File]::ReadAllText($CachePath, $Utf8NoBom)
-    return @{ ok = $true; translated = $CachedText; cached = $true }
+    if ($CachedText -and $CachedText -notmatch "MYMEMORY WARNING") {
+      return @{ ok = $true; translated = $CachedText; cached = $true }
+    }
   }
 
-  $Chunks = Split-IntoChunks $Trimmed 420
+  $Chunks = Split-IntoChunks $Trimmed 1100
   $TranslatedParts = New-Object System.Collections.Generic.List[string]
   foreach ($Chunk in $Chunks) {
-    $Esc = [System.Uri]::EscapeDataString($Chunk)
-    $Url = "https://api.mymemory.translated.net/get?q=$Esc&langpair=en|es"
-    $Resp = Invoke-RestMethod -Uri $Url -TimeoutSec 10
-    if ($Resp -and $Resp.responseData -and $Resp.responseData.translatedText) {
-      $Decoded = [System.Net.WebUtility]::HtmlDecode([string]$Resp.responseData.translatedText)
-      $TranslatedParts.Add($Decoded)
-    } else {
-      $TranslatedParts.Add($Chunk)
-    }
+    $TranslatedParts.Add((Translate-ChunkMultiProvider $Chunk))
   }
   $FullResult = $TranslatedParts -join "`n`n"
   Write-AtomicUtf8 $CachePath $FullResult

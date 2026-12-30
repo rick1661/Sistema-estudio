@@ -139,10 +139,14 @@ window.CCNA_PDF_READER = (function () {
   }
 
   async function requestTranslation(text) {
-    const clean = String(text || "").trim();
+    const clean = String(text || "")
+      .replace(/([a-zA-Z])-\s+([a-z])/g, "$1$2")
+      .replace(/\s+/g, " ")
+      .trim();
     if (!clean) return { ok: false, error: "No hay texto para traducir." };
 
-    // Try our local server /api/translate first (zero CORS, chunked, disk-cached)
+    let serverError = null;
+    // Try our local server /api/translate first (zero CORS, multi-provider, chunked, disk-cached)
     if (window.location.protocol.startsWith("http")) {
       try {
         const res = await fetch("/api/translate", {
@@ -150,34 +154,31 @@ window.CCNA_PDF_READER = (function () {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: clean })
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.ok) return data;
-        }
-      } catch {
-        // fallback below
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok) return data;
+        if (data && data.error) serverError = data.error;
+      } catch (e) {
+        serverError = "No se pudo conectar con /api/translate.";
       }
     }
 
-    // Direct browser fallback to MyMemory for short selections (<450 chars) if server wasn't restarted yet
+    // Direct browser fallback to MyMemory (with de= higher quota) for short selections (<450 chars)
     if (clean.length <= 450) {
       try {
-        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=en|es`;
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=en|es&de=ccnastudyhub@example.org`;
         const res = await fetch(url);
         const data = await res.json();
-        if (data && data.responseData && data.responseData.translatedText) {
+        if (data && data.responseData && data.responseData.translatedText && !/MYMEMORY WARNING/i.test(data.responseData.translatedText)) {
           const tmp = document.createElement("textarea");
           tmp.innerHTML = data.responseData.translatedText;
           return { ok: true, translated: tmp.value, cached: false };
         }
-      } catch (e) {
-        return { ok: false, error: "Sin conexión al servicio de traducción. Usa el Glosario Técnico Offline." };
-      }
+      } catch {}
     }
 
     return {
       ok: false,
-      error: "Reinicia el servidor (reiniciar-sistema.bat) para activar el traductor de páginas completas, o selecciona un fragmento más corto."
+      error: serverError || "No se pudo traducir en este momento. Verifica tu conexión a Internet o usa el Glosario Técnico Offline."
     };
   }
 
@@ -622,7 +623,7 @@ window.CCNA_PDF_READER = (function () {
 
   function handleTextSelection() {
     const sel = window.getSelection();
-    const text = sel ? sel.toString().replace(/\s+/g, " ").trim() : "";
+    const text = sel ? sel.toString().replace(/([a-zA-Z])-\s+([a-z])/g, "$1$2").replace(/\s+/g, " ").trim() : "";
     const textLayer1 = document.getElementById("pdf-text-layer");
     const textLayer2 = document.getElementById("pdf-text-layer-2");
     if (!text || text.length < 2 || !sel.rangeCount) {
