@@ -138,7 +138,7 @@ window.CCNA_PDF_READER = (function () {
     return paragraphs.join("\n\n");
   }
 
-  async function requestTranslation(text) {
+  async function requestTranslation(text, extraPayload = {}) {
     const clean = String(text || "")
       .replace(/([a-zA-Z])-\s+([a-z])/g, "$1$2")
       .replace(/\s+/g, " ")
@@ -152,7 +152,7 @@ window.CCNA_PDF_READER = (function () {
         const res = await fetch("/api/translate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: clean })
+          body: JSON.stringify(Object.assign({ text: clean }, extraPayload))
         });
         const data = await res.json().catch(() => null);
         if (res.ok && data && data.ok) return data;
@@ -423,7 +423,7 @@ window.CCNA_PDF_READER = (function () {
     window.speechSynthesis.speak(utter);
   }
 
-  function showTranslationOutput({ original, translated, modeLabel, cached, loading, error }) {
+  function showTranslationOutput({ original, translated, modeLabel, cached, savedLocally, isFullPage, loading, error }) {
     const out = document.getElementById("pdf-tr-output");
     const actions = document.getElementById("pdf-tr-actions");
     if (!out) return;
@@ -447,7 +447,10 @@ window.CCNA_PDF_READER = (function () {
     out.innerHTML = `
       <div class="tr-meta-row">
         <span class="pill">${escapeHtml(modeLabel || "Traducción EN → ES")}</span>
-        ${cached ? `<span class="pill pill-success">⚡ Caché local</span>` : ""}
+        <div style="display:flex;gap:6px;align-items:center;">
+          ${savedLocally || cached ? `<span class="pill pill-success" title="Guardada en tu PC para lectura offline instantánea">💾 Guardada local</span>` : ""}
+          ${isFullPage ? `<button type="button" class="btn btn-xs btn-ghost" id="btn-tr-retranslate" title="Volver a traducir esta página">↻</button>` : ""}
+        </div>
       </div>
       ${
         original && original.length <= 500
@@ -458,7 +461,23 @@ window.CCNA_PDF_READER = (function () {
         ${paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
       </div>
     `;
+    const reBtn = document.getElementById("btn-tr-retranslate");
+    if (reBtn) reBtn.onclick = () => translateCurrentPage(true);
     if (actions) actions.classList.remove("hidden");
+  }
+
+  function showEmptyTranslationPrompt() {
+    const out = document.getElementById("pdf-tr-output");
+    const actions = document.getElementById("pdf-tr-actions");
+    if (out) {
+      out.innerHTML = `
+        <div class="empty-state" style="padding:26px 10px;">
+          <div class="empty-icon">🌐</div>
+          <p style="font-size:0.86rem;"><strong>Subraya cualquier texto</strong> en el PDF para traducirlo al instante, o haz clic en <strong>🌐 Traducir Página</strong> para traducir y <strong>guardar esta página localmente</strong>.</p>
+        </div>
+      `;
+    }
+    if (actions) actions.classList.add("hidden");
   }
 
   async function translateTextAndShow(text, modeLabel) {
@@ -476,40 +495,117 @@ window.CCNA_PDF_READER = (function () {
     });
   }
 
-  async function translateCurrentPage() {
-    if (!pdfDoc) return;
-    const cacheKey = `${loadedUrl}#${currentPage}`;
+  async function loadSavedPageTranslationIfExists(vol, pageNum) {
+    const cacheKey = `v${vol}_p${pageNum}`;
+    const trBtn = document.getElementById("pdf-btn-tr-page");
+
+    // 1. Check in-memory or localStorage mirror first
     if (pageTranslationCache[cacheKey]) {
+      if (trBtn) trBtn.textContent = "💾 Traducción Guardada";
       showTranslationOutput({
-        original: pageTranslationCache[cacheKey].original,
+        original: pageTranslationCache[cacheKey].original || "",
         translated: pageTranslationCache[cacheKey].translated,
-        modeLabel: `Página PDF ${currentPage} traducida (EN → ES)`,
-        cached: true
+        modeLabel: `Vol.${vol} · Página PDF ${pageNum} (ES)`,
+        cached: true,
+        savedLocally: true,
+        isFullPage: true
       });
       return;
     }
 
-    showTranslationOutput({ loading: true, modeLabel: `Extrayendo y traduciendo página ${currentPage}...` });
+    // 2. Check disk database via local server
+    if (window.location.protocol.startsWith("http")) {
+      try {
+        const res = await fetch(`/api/page-translation/v${vol}/${pageNum}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok && data.found && data.translated) {
+            // Make sure user didn't already flip away to another page while fetching
+            if (currentVolume !== vol || currentPage !== pageNum) return;
+            pageTranslationCache[cacheKey] = { original: "", translated: data.translated };
+            if (trBtn) trBtn.textContent = "💾 Traducción Guardada";
+            showTranslationOutput({
+              original: "",
+              translated: data.translated,
+              modeLabel: `Vol.${vol} · Página PDF ${pageNum} (ES)`,
+              cached: true,
+              savedLocally: true,
+              isFullPage: true
+            });
+            return;
+          }
+        }
+      } catch {}
+    }
+
+    // 3. Fallback localStorage check
     try {
-      const page = await pdfDoc.getPage(currentPage);
+      const ls = localStorage.getItem("ccna_tr_" + cacheKey);
+      if (ls && currentVolume === vol && currentPage === pageNum) {
+        pageTranslationCache[cacheKey] = { original: "", translated: ls };
+        if (trBtn) trBtn.textContent = "💾 Traducción Guardada";
+        showTranslationOutput({
+          original: "",
+          translated: ls,
+          modeLabel: `Vol.${vol} · Página PDF ${pageNum} (ES)`,
+          cached: true,
+          savedLocally: true,
+          isFullPage: true
+        });
+        return;
+      }
+    } catch {}
+
+    if (currentVolume === vol && currentPage === pageNum) {
+      if (trBtn) trBtn.textContent = "🌐 Traducir Página";
+      showEmptyTranslationPrompt();
+    }
+  }
+
+  async function translateCurrentPage(force = false) {
+    if (!pdfDoc) return;
+    const vol = currentVolume;
+    const pg = currentPage;
+    const cacheKey = `v${vol}_p${pg}`;
+    if (!force && pageTranslationCache[cacheKey]) {
+      showTranslationOutput({
+        original: pageTranslationCache[cacheKey].original,
+        translated: pageTranslationCache[cacheKey].translated,
+        modeLabel: `Vol.${vol} · Página PDF ${pg} (ES)`,
+        cached: true,
+        savedLocally: true,
+        isFullPage: true
+      });
+      return;
+    }
+
+    showTranslationOutput({ loading: true, modeLabel: `Extrayendo y traduciendo página ${pg}...` });
+    try {
+      const page = await pdfDoc.getPage(pg);
       const tc = await page.getTextContent();
       const cleanText = cleanPdfItemsToParagraphs(tc.items);
       if (!cleanText.trim()) {
         showTranslationOutput({ error: "Esta página parece ser una imagen escaneada sin capa de texto seleccionable." });
         return;
       }
-      const res = await requestTranslation(cleanText);
+      const res = await requestTranslation(cleanText, { vol, page: pg, force });
       if (!res.ok) {
         showTranslationOutput({ error: res.error });
         return;
       }
       pageTranslationCache[cacheKey] = { original: cleanText, translated: res.translated };
+      try { localStorage.setItem("ccna_tr_" + cacheKey, res.translated); } catch {}
+      const trBtn = document.getElementById("pdf-btn-tr-page");
+      if (trBtn) trBtn.textContent = "💾 Traducción Guardada";
       showTranslationOutput({
         original: cleanText,
         translated: res.translated,
-        modeLabel: `Página PDF ${currentPage} traducida (EN → ES)`,
-        cached: res.cached
+        modeLabel: `Vol.${vol} · Página PDF ${pg} (ES)`,
+        cached: res.cached,
+        savedLocally: true,
+        isFullPage: true
       });
+      window.CCNA_APP?.toast(`💾 Traducción de página ${pg} guardada localmente en disco.`);
     } catch (err) {
       showTranslationOutput({ error: "Error leyendo texto de la página: " + err.message });
     }
@@ -567,6 +663,7 @@ window.CCNA_PDF_READER = (function () {
     if (window.CCNA_APP && window.CCNA_APP.refreshDashboard) window.CCNA_APP.refreshDashboard();
     updateHeaderInfo();
     hideSelectionPopover();
+    loadSavedPageTranslationIfExists(currentVolume, currentPage);
 
     const stage = document.getElementById("pdf-canvas-stage");
     const nativeBox = document.getElementById("pdf-native-iframe-wrap");

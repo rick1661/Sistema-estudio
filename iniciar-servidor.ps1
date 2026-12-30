@@ -10,12 +10,14 @@ $ProgressDir = Join-Path $DataDir "progress"
 $UsersFile = Join-Path $DataDir "users.json"
 $SessionFile = Join-Path $DataDir "session.json"
 $TransCacheDir = Join-Path $DataDir "translations"
+$PageTransDir = Join-Path $TransCacheDir "pages"
 $Prefix = "http://localhost:$Port/"
 
 # Crear estructura de base de datos en disco si no existe
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir -Force | Out-Null }
 if (-not (Test-Path $ProgressDir)) { New-Item -ItemType Directory -Path $ProgressDir -Force | Out-Null }
 if (-not (Test-Path $TransCacheDir)) { New-Item -ItemType Directory -Path $TransCacheDir -Force | Out-Null }
+if (-not (Test-Path $PageTransDir)) { New-Item -ItemType Directory -Path $PageTransDir -Force | Out-Null }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web.Extensions -ErrorAction SilentlyContinue
@@ -242,16 +244,56 @@ try {
           }
           Send-Json $Res 200 ($Serializer.Serialize($PayloadObj))
         }
+        elseif ($ReqPath -match '^/api/page-translation/v(\d+)/(\d+)$') {
+          $Vol = $Matches[1]
+          $Pg = $Matches[2]
+          $PageFile = Join-Path $PageTransDir "v${Vol}_p${Pg}.txt"
+          $Serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+          if ($Method -eq "GET") {
+            if (Test-Path $PageFile -PathType Leaf) {
+              $Txt = [System.IO.File]::ReadAllText($PageFile, $Utf8NoBom)
+              $SavedAt = (Get-Item $PageFile).LastWriteTime.ToString("yyyy-MM-dd HH:mm")
+              Send-Json $Res 200 ($Serializer.Serialize(@{ ok = $true; found = $true; translated = $Txt; savedAt = $SavedAt }))
+            } else {
+              Send-Json $Res 200 '{"ok":true,"found":false}'
+            }
+          }
+          elseif ($Method -eq "DELETE") {
+            if (Test-Path $PageFile) { Remove-Item $PageFile -Force -ErrorAction SilentlyContinue }
+            Send-Json $Res 200 '{"ok":true}'
+          }
+          else {
+            Send-Json $Res 405 '{"ok":false,"error":"Method Not Allowed"}'
+          }
+        }
         elseif ($ReqPath -eq "/api/translate" -and $Method -eq "POST") {
           $Body = Read-RequestBody $Req
           try {
             $Parsed = $Body | ConvertFrom-Json
             $SourceText = [string]$Parsed.text
+            $PageVol = $Parsed.vol
+            $PageNum = $Parsed.page
+            $ForceRetranslate = [bool]$Parsed.force
             if ([string]::IsNullOrWhiteSpace($SourceText)) {
               Send-Json $Res 400 '{"ok":false,"error":"Texto vacío"}'
             } else {
               if ($SourceText.Length -gt 6000) { $SourceText = $SourceText.Substring(0, 6000) }
-              $TrRes = Translate-EnToEs $SourceText
+              $PageFile = if ($PageVol -and $PageNum) { Join-Path $PageTransDir ("v{0}_p{1}.txt" -f [int]$PageVol, [int]$PageNum) } else { $null }
+              if ($PageFile -and (-not $ForceRetranslate) -and (Test-Path $PageFile -PathType Leaf)) {
+                $SavedTxt = [System.IO.File]::ReadAllText($PageFile, $Utf8NoBom)
+                $TrRes = @{ ok = $true; translated = $SavedTxt; cached = $true; savedLocally = $true }
+              } else {
+                if ($ForceRetranslate) {
+                  $Hash = Get-TextHash $SourceText.Trim()
+                  $HashPath = Join-Path $TransCacheDir "$Hash.txt"
+                  if (Test-Path $HashPath) { Remove-Item $HashPath -Force -ErrorAction SilentlyContinue }
+                }
+                $TrRes = Translate-EnToEs $SourceText
+                if ($PageFile -and $TrRes.ok -and $TrRes.translated) {
+                  Write-AtomicUtf8 $PageFile $TrRes.translated
+                  $TrRes["savedLocally"] = $true
+                }
+              }
               $Serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
               $OutJson = $Serializer.Serialize($TrRes)
               Send-Json $Res 200 $OutJson
