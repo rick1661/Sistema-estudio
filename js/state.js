@@ -48,7 +48,7 @@ window.CCNA_STATE = (function () {
       recallStats: { memoryTablesSolved: [], dragDropSolved: [] },
       diktaScores: {},
       studyPlan: { targetDate: null, hoursPerWeek: 8, startDate: null },
-      pdfReading: { lastPage: null, bookmarks: [] },
+      pdfReading: { lastPage: null, lastVolume: 1, bookmarks: [], chapterPages: {} },
       speedSubnet: { bestScore: 0, bestStreak: 0, gamesPlayed: 0 },
       pomodorosCompleted: 0,
       lastStudyDate: null,
@@ -64,7 +64,11 @@ window.CCNA_STATE = (function () {
       visualStats: Object.assign(base.visualStats, raw.visualStats || {}),
       recallStats: Object.assign(base.recallStats, raw.recallStats || {}),
       studyPlan: Object.assign(base.studyPlan, raw.studyPlan || {}),
-      pdfReading: Object.assign(base.pdfReading, raw.pdfReading || {}),
+      pdfReading: Object.assign(
+        base.pdfReading,
+        raw.pdfReading || {},
+        { chapterPages: Object.assign({}, raw.pdfReading?.chapterPages || {}) }
+      ),
       speedSubnet: Object.assign(base.speedSubnet, raw.speedSubnet || {})
     });
   }
@@ -569,11 +573,29 @@ window.CCNA_STATE = (function () {
     save(true);
   }
 
-  function setPdfLastPage(pdfPage) {
-    state.pdfReading = state.pdfReading || { lastPage: null, bookmarks: [] };
-    if (state.pdfReading.lastPage === pdfPage) return;
-    state.pdfReading.lastPage = Number(pdfPage);
+  function setPdfLastPage(pdfPage, volume = 1) {
+    state.pdfReading = state.pdfReading || { lastPage: null, lastVolume: 1, bookmarks: [], chapterPages: {} };
+    const p = Number(pdfPage);
+    const v = Number(volume) || 1;
+    if (state.pdfReading.lastPage === p && state.pdfReading.lastVolume === v) return;
+    state.pdfReading.lastPage = p;
+    state.pdfReading.lastVolume = v;
     save(false);
+  }
+
+  function setChapterPdfPage(chapterId, pdfPage) {
+    if (!chapterId) return;
+    state.pdfReading = state.pdfReading || { lastPage: null, lastVolume: 1, bookmarks: [], chapterPages: {} };
+    state.pdfReading.chapterPages = state.pdfReading.chapterPages || {};
+    const p = Number(pdfPage);
+    if (state.pdfReading.chapterPages[chapterId] === p) return;
+    state.pdfReading.chapterPages[chapterId] = p;
+    save(false);
+  }
+
+  function getChapterPdfPage(chapterId) {
+    const map = state.pdfReading?.chapterPages || {};
+    return map[chapterId] ? Number(map[chapterId]) : null;
   }
 
   function togglePdfBookmark(pdfPage, label, bookPage) {
@@ -734,6 +756,8 @@ window.CCNA_STATE = (function () {
     recordDiktaScore,
     setStudyPlan,
     setPdfLastPage,
+    setChapterPdfPage,
+    getChapterPdfPage,
     togglePdfBookmark,
     removePdfBookmark,
     recordSpeedSubnet,

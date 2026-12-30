@@ -425,7 +425,11 @@ window.CCNA_PDF_READER = (function () {
   async function renderPage(num) {
     if (!pdfDoc) return;
     currentPage = Math.max(1, Math.min(totalPages, num));
-    window.CCNA_STATE.setPdfLastPage(currentPage);
+    window.CCNA_STATE.setPdfLastPage(currentPage, currentVolume);
+    const detected = detectChapterForPdfPage(currentPage);
+    if (detected && detected.chapter) {
+      window.CCNA_STATE.setChapterPdfPage(detected.chapter.id, currentPage);
+    }
     if (window.CCNA_APP && window.CCNA_APP.refreshDashboard) window.CCNA_APP.refreshDashboard();
     updateHeaderInfo();
     hideSelectionPopover();
@@ -704,7 +708,11 @@ window.CCNA_PDF_READER = (function () {
     renderBookmarksList();
 
     document.getElementById("btn-tr-speak")?.addEventListener("click", toggleTts);
-    document.getElementById("btn-close-pdf-modal")?.addEventListener("click", stopTts);
+    document.getElementById("btn-close-pdf-modal")?.addEventListener("click", () => {
+      stopTts();
+      window.CCNA_STATE.flushPending();
+      if (window.CCNA_APP && window.CCNA_APP.refreshChapters) window.CCNA_APP.refreshChapters();
+    });
 
     // Manual translate box
     const manualForm = document.getElementById("pdf-manual-tr-form");
@@ -771,9 +779,14 @@ window.CCNA_PDF_READER = (function () {
       const modal = document.getElementById("pdf-modal");
       if (!modal || modal.classList.contains("hidden")) return;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
-      if (e.key === "ArrowRight") renderPage(currentPage + 1);
-      else if (e.key === "ArrowLeft") renderPage(currentPage - 1);
-      else if (e.key === "Escape") modal.classList.add("hidden");
+      if (e.key === "ArrowRight") renderPage(currentPage + (twoPageMode ? 2 : 1));
+      else if (e.key === "ArrowLeft") renderPage(currentPage - (twoPageMode ? 2 : 1));
+      else if (e.key === "Escape") {
+        stopTts();
+        window.CCNA_STATE.flushPending();
+        modal.classList.add("hidden");
+        window.CCNA_APP?.refreshChapters?.();
+      }
     });
   }
 

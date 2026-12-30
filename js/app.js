@@ -268,12 +268,14 @@ window.CCNA_APP = (function () {
     // Continue reading PDF button in Dashboard header
     const contBtn = document.getElementById("btn-continue-pdf");
     const lastPdf = st.pdfReading?.lastPage;
+    const lastVol = st.pdfReading?.lastVolume || 1;
     if (contBtn) {
       if (lastPdf) {
-        const bookP = lastPdf - window.CCNA_DATA.PDF_OFFSET;
-        contBtn.textContent = `📖 Continuar lectura (p. ${bookP > 0 ? bookP : lastPdf})`;
+        const off = lastVol === 2 ? (window.CCNA_DATA.PDF_OFFSET_VOL2 || 46) : window.CCNA_DATA.PDF_OFFSET;
+        const bookP = lastPdf - off;
+        contBtn.textContent = `📖 Continuar lectura (Vol.${lastVol} p. ${bookP > 0 ? bookP : lastPdf})`;
         contBtn.classList.remove("hidden");
-        contBtn.onclick = () => openPdfAtPage(lastPdf, `Continuar lectura`, bookP > 0 ? bookP : lastPdf);
+        contBtn.onclick = () => openPdfAtPage(lastPdf, `Continuar lectura`, bookP > 0 ? bookP : lastPdf, lastVol);
       } else {
         contBtn.classList.add("hidden");
       }
@@ -451,16 +453,18 @@ window.CCNA_APP = (function () {
       chapters.find((c) => window.CCNA_STATE.getChapterStatus(c.id) === "todo") ||
       chapters[0];
     const nextPart = getPartById(nextCh.partId);
-    const pdfPage = getPdfPageForChapter(nextCh);
+    const startPdfPage = getPdfPageForChapter(nextCh);
+    const savedNextPdf = window.CCNA_STATE.getChapterPdfPage(nextCh.id);
+    const resumePdfPage = savedNextPdf && savedNextPdf > startPdfPage ? savedNextPdf : startPdfPage;
 
     document.getElementById("dashboard-next-step").innerHTML = `
       <div class="next-step-box">
         <span class="pill">${nextPart.volume === 2 ? `Vol.2 ${nextPart.roman}` : `Parte ${nextPart.roman}`} · Capítulo ${nextCh.volChapter || nextCh.id}</span>
         <h3>${nextCh.titleEs}</h3>
-        <p class="muted">${nextCh.title} · Libro p. ${nextCh.bookPage} (PDF p. ${pdfPage}) · ~${nextCh.estMinutes} min</p>
+        <p class="muted">${nextCh.title} · Libro p. ${nextCh.bookPage} (PDF p. ${resumePdfPage}) · ~${nextCh.estMinutes} min</p>
         <div class="next-step-actions">
           <button class="btn btn-primary btn-sm" id="btn-go-next-ch">Estudiar Capítulo</button>
-          <button class="btn btn-secondary btn-sm" id="btn-open-next-pdf">📖 Abrir en PDF (p. ${pdfPage})</button>
+          <button class="btn btn-secondary btn-sm" id="btn-open-next-pdf">${savedNextPdf && savedNextPdf > startPdfPage ? `📖 Continuar PDF (p. ${resumePdfPage})` : `📖 Abrir en PDF (p. ${startPdfPage})`}</button>
         </div>
       </div>
     `;
@@ -469,7 +473,7 @@ window.CCNA_APP = (function () {
       selectedChapterId = nextCh.id;
       switchView("chapters");
     };
-    document.getElementById("btn-open-next-pdf").onclick = () => openPdfAtPage(pdfPage, `Capítulo ${nextCh.id}: ${nextCh.titleEs}`, nextCh.bookPage, nextCh.volume || 1);
+    document.getElementById("btn-open-next-pdf").onclick = () => openPdfAtPage(resumePdfPage, `Capítulo ${nextCh.id}: ${nextCh.titleEs}`, nextCh.bookPage, nextCh.volume || 1);
 
     // Recent Quizzes
     const recentEl = document.getElementById("dashboard-recent-quizzes");
@@ -567,6 +571,9 @@ window.CCNA_APP = (function () {
 
     const part = getPartById(ch.partId);
     const pdfPage = getPdfPageForChapter(ch);
+    const savedChapterPage = window.CCNA_STATE.getChapterPdfPage(ch.id);
+    const hasProgressInCh = Boolean(savedChapterPage && savedChapterPage > pdfPage);
+    const resumePage = hasProgressInCh ? savedChapterPage : pdfPage;
     const status = window.CCNA_STATE.getChapterStatus(ch.id);
     const savedNote = window.CCNA_STATE.get().chapterNotes[ch.id] || "";
     const diktaPrev = (window.CCNA_STATE.get().diktaScores || {})[ch.id];
@@ -577,7 +584,7 @@ window.CCNA_APP = (function () {
         <div>
           <span class="pill" style="background:${part.color}22;color:${part.color};">Parte ${part.roman}: ${part.titleEs}</span>
           <h2 style="margin-top:8px;font-size:1.3rem;">Capítulo ${ch.id}: ${escapeHtml(ch.titleEs)}</h2>
-          <div class="muted">${escapeHtml(ch.title)} · 📖 Libro p. ${ch.bookPage} / PDF p. ${pdfPage} · ⏱️ ~${ch.estMinutes} min</div>
+          <div class="muted">${escapeHtml(ch.title)} · 📖 Libro p. ${ch.bookPage} / PDF p. ${pdfPage}${hasProgressInCh ? ` · Última leída: PDF p. ${resumePage}` : ""} · ⏱️ ~${ch.estMinutes} min</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;">
           <div class="status-selector">
@@ -586,7 +593,8 @@ window.CCNA_APP = (function () {
             <button class="btn btn-xs ${status === "done" ? "btn-success-soft" : "btn-ghost"}" data-set-st="done">✓ Dominado</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-xs btn-secondary" id="btn-ch-pdf">📖 Ver en CCNA.pdf (p. ${pdfPage})</button>
+            <button class="btn btn-xs ${hasProgressInCh ? "btn-primary" : "btn-secondary"}" id="btn-ch-pdf">${hasProgressInCh ? `📖 Continuar PDF (p. ${resumePage})` : `📖 Ver en PDF (p. ${pdfPage})`}</button>
+            ${hasProgressInCh ? `<button class="btn btn-xs btn-ghost" id="btn-ch-pdf-start" title="Abrir desde el inicio del capítulo (p. ${pdfPage})">↺ Inicio</button>` : ""}
             <button class="btn btn-xs btn-secondary" id="btn-ch-quiz">📝 Quiz Parte ${part.roman}</button>
             <button class="btn btn-xs btn-secondary" id="btn-ch-fc">🗂️ Flashcards Parte ${part.roman}</button>
           </div>
@@ -656,7 +664,13 @@ window.CCNA_APP = (function () {
     });
 
     document.getElementById("btn-ch-pdf").onclick = () =>
-      openPdfAtPage(pdfPage, `${ch.volume === 2 ? "Vol.2 " : ""}Capítulo ${ch.volChapter || ch.id}: ${ch.titleEs}`, ch.bookPage, ch.volume || 1);
+      openPdfAtPage(resumePage, `${ch.volume === 2 ? "Vol.2 " : ""}Capítulo ${ch.volChapter || ch.id}: ${ch.titleEs}`, ch.bookPage, ch.volume || 1);
+
+    const startPdfBtn = document.getElementById("btn-ch-pdf-start");
+    if (startPdfBtn) {
+      startPdfBtn.onclick = () =>
+        openPdfAtPage(pdfPage, `${ch.volume === 2 ? "Vol.2 " : ""}Capítulo ${ch.volChapter || ch.id}: ${ch.titleEs}`, ch.bookPage, ch.volume || 1);
+    }
 
     document.getElementById("btn-ch-quiz").onclick = () => {
       document.getElementById("quiz-part-select").value = String(ch.partId);
@@ -2134,6 +2148,7 @@ window.CCNA_APP = (function () {
   return {
     toast,
     refreshDashboard: renderDashboard,
+    refreshChapters: renderChaptersView,
     switchView
   };
 })();
