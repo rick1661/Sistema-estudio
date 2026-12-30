@@ -192,25 +192,56 @@ window.CCNA_PDF_READER = (function () {
 
   function updateHeaderInfo() {
     const { bookPage, chapter } = detectChapterForPdfPage(currentPage);
+    const rg = chapter && window.CCNA_DATA?.getChapterPageRange ? window.CCNA_DATA.getChapterPageRange(chapter) : null;
     const titleEl = document.getElementById("pdf-modal-title");
     const subEl = document.getElementById("pdf-modal-subtitle");
     const pageInput = document.getElementById("pdf-page-input");
     const totalEl = document.getElementById("pdf-page-total");
     const zoomLabel = document.getElementById("pdf-zoom-label");
     const saveNoteBtn = document.getElementById("btn-tr-save-note");
+    const chBar = document.getElementById("pdf-chapter-range-bar");
 
     if (titleEl) {
-      titleEl.textContent = chapter ? `Cap. ${chapter.id}: ${chapter.titleEs}` : "Lector Interactivo CCNA.pdf";
+      titleEl.textContent = chapter
+        ? `${chapter.volume === 2 ? "Vol.2 " : ""}Cap. ${chapter.volChapter || chapter.id}: ${chapter.titleEs}`
+        : `Lector Interactivo CCNA (Vol. ${currentVolume})`;
     }
     if (subEl) {
-      const bookTxt = bookPage > 0 ? `Libro p. ${bookPage} · ` : "";
-      subEl.textContent = `${bookTxt}PDF p. ${currentPage}${totalPages ? " de " + totalPages : ""}`;
+      if (rg) {
+        const inChIdx = Math.max(1, Math.min(rg.pageCount, currentPage - rg.startPdf + 1));
+        subEl.textContent = `Rango del capítulo: Libro p. ${rg.startBook}–${rg.endBook} (PDF ${rg.startPdf}–${rg.endPdf}) · Pág. ${inChIdx} de ${rg.pageCount}`;
+      } else {
+        const bookTxt = bookPage > 0 ? `Libro p. ${bookPage} · ` : "";
+        subEl.textContent = `${bookTxt}PDF p. ${currentPage}${totalPages ? " de " + totalPages : ""}`;
+      }
+    }
+    if (chBar) {
+      if (rg) {
+        const inChIdx = Math.max(1, Math.min(rg.pageCount, currentPage - rg.startPdf + 1));
+        const pct = Math.min(100, Math.round((inChIdx / rg.pageCount) * 100));
+        chBar.classList.remove("hidden");
+        chBar.innerHTML = `
+          <div class="pdf-ch-range-info">
+            <span class="pill">📖 Cap. ${chapter.volChapter || chapter.id} · Inicia p. ${rg.startPdf} (Lib. ${rg.startBook}) → Termina p. ${rg.endPdf} (Lib. ${rg.endBook})</span>
+            <span class="muted mono" style="font-size:0.78rem;">Pág. ${inChIdx}/${rg.pageCount} (${pct}%)</span>
+          </div>
+          <div class="pdf-ch-range-actions">
+            <div class="progress-track" style="width:120px;height:6px;"><div class="progress-fill" style="width:${pct}%"></div></div>
+            <button type="button" class="btn btn-xs btn-ghost" id="btn-pdf-ch-start" title="Ir al inicio del capítulo">⏮ Inicio (${rg.startPdf})</button>
+            <button type="button" class="btn btn-xs btn-ghost" id="btn-pdf-ch-end" title="Ir al final del capítulo">Fin (${rg.endPdf}) ⏭</button>
+          </div>
+        `;
+        document.getElementById("btn-pdf-ch-start").onclick = () => renderPage(rg.startPdf);
+        document.getElementById("btn-pdf-ch-end").onclick = () => renderPage(Math.min(totalPages || rg.endPdf, rg.endPdf));
+      } else {
+        chBar.classList.add("hidden");
+      }
     }
     if (pageInput) pageInput.value = currentPage;
     if (totalEl) totalEl.textContent = `/ ${totalPages || "?"}`;
     if (zoomLabel) zoomLabel.textContent = `${Math.round(currentScale * 100)}%`;
     if (saveNoteBtn) {
-      saveNoteBtn.textContent = chapter ? `📝 Guardar en notas (Cap. ${chapter.id})` : "📝 Guardar en notas";
+      saveNoteBtn.textContent = chapter ? `📝 Guardar en notas (Cap. ${chapter.volChapter || chapter.id})` : "📝 Guardar en notas";
     }
     updateBookmarkBtn();
   }

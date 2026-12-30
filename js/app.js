@@ -453,7 +453,8 @@ window.CCNA_APP = (function () {
       chapters.find((c) => window.CCNA_STATE.getChapterStatus(c.id) === "todo") ||
       chapters[0];
     const nextPart = getPartById(nextCh.partId);
-    const startPdfPage = getPdfPageForChapter(nextCh);
+    const range = window.CCNA_DATA.getChapterPageRange(nextCh);
+    const startPdfPage = range ? range.startPdf : getPdfPageForChapter(nextCh);
     const savedNextPdf = window.CCNA_STATE.getChapterPdfPage(nextCh.id);
     const resumePdfPage = savedNextPdf && savedNextPdf > startPdfPage ? savedNextPdf : startPdfPage;
 
@@ -461,10 +462,10 @@ window.CCNA_APP = (function () {
       <div class="next-step-box">
         <span class="pill">${nextPart.volume === 2 ? `Vol.2 ${nextPart.roman}` : `Parte ${nextPart.roman}`} · Capítulo ${nextCh.volChapter || nextCh.id}</span>
         <h3>${nextCh.titleEs}</h3>
-        <p class="muted">${nextCh.title} · Libro p. ${nextCh.bookPage} (PDF p. ${resumePdfPage}) · ~${nextCh.estMinutes} min</p>
+        <p class="muted">${nextCh.title} · Libro p. ${range.startBook}–${range.endBook} (PDF p. ${range.startPdf}–${range.endPdf}) · ~${nextCh.estMinutes} min</p>
         <div class="next-step-actions">
           <button class="btn btn-primary btn-sm" id="btn-go-next-ch">Estudiar Capítulo</button>
-          <button class="btn btn-secondary btn-sm" id="btn-open-next-pdf">${savedNextPdf && savedNextPdf > startPdfPage ? `📖 Continuar PDF (p. ${resumePdfPage})` : `📖 Abrir en PDF (p. ${startPdfPage})`}</button>
+          <button class="btn btn-secondary btn-sm" id="btn-open-next-pdf">${savedNextPdf && savedNextPdf > startPdfPage ? `📖 Continuar PDF (p. ${resumePdfPage})` : `📖 Abrir en PDF (p. ${startPdfPage}–${range.endPdf})`}</button>
         </div>
       </div>
     `;
@@ -540,10 +541,11 @@ window.CCNA_APP = (function () {
           const st = window.CCNA_STATE.getChapterStatus(ch.id);
           const part = getPartById(ch.partId);
           const dk = diktaMap[ch.id];
+          const rg = window.CCNA_DATA.getChapterPageRange(ch);
           return `
             <div class="chapter-card ${ch.id === selectedChapterId ? "selected" : ""}" data-cid="${ch.id}">
               <div class="chapter-card-top">
-                <span>Parte ${part.roman} · Cap. ${ch.id} · p. ${ch.bookPage}${dk ? ` · 🎯 ${dk.correct}/${dk.total}` : ""}</span>
+                <span>${part.volume === 2 ? part.roman : `Parte ${part.roman}`} · Cap. ${ch.volChapter || ch.id} · Lib. p. ${rg.startBook}–${rg.endBook} (PDF ${rg.startPdf}–${rg.endPdf})${dk ? ` · 🎯 ${dk.correct}/${dk.total}` : ""}</span>
                 <span class="status-pill status-${st}">${statusLabels[st]}</span>
               </div>
               <div class="chapter-card-title">${escapeHtml(ch.titleEs)}</div>
@@ -570,10 +572,12 @@ window.CCNA_APP = (function () {
     if (!ch || !detail) return;
 
     const part = getPartById(ch.partId);
-    const pdfPage = getPdfPageForChapter(ch);
+    const rg = window.CCNA_DATA.getChapterPageRange(ch);
+    const pdfPage = rg ? rg.startPdf : getPdfPageForChapter(ch);
     const savedChapterPage = window.CCNA_STATE.getChapterPdfPage(ch.id);
-    const hasProgressInCh = Boolean(savedChapterPage && savedChapterPage > pdfPage);
+    const hasProgressInCh = Boolean(savedChapterPage && savedChapterPage > pdfPage && (!rg || savedChapterPage <= rg.endPdf));
     const resumePage = hasProgressInCh ? savedChapterPage : pdfPage;
+    const chPct = hasProgressInCh && rg ? Math.min(100, Math.round(((resumePage - rg.startPdf + 1) / rg.pageCount) * 100)) : 0;
     const status = window.CCNA_STATE.getChapterStatus(ch.id);
     const savedNote = window.CCNA_STATE.get().chapterNotes[ch.id] || "";
     const diktaPrev = (window.CCNA_STATE.get().diktaScores || {})[ch.id];
@@ -582,9 +586,9 @@ window.CCNA_APP = (function () {
     detail.innerHTML = `
       <div class="detail-header">
         <div>
-          <span class="pill" style="background:${part.color}22;color:${part.color};">Parte ${part.roman}: ${part.titleEs}</span>
-          <h2 style="margin-top:8px;font-size:1.3rem;">Capítulo ${ch.id}: ${escapeHtml(ch.titleEs)}</h2>
-          <div class="muted">${escapeHtml(ch.title)} · 📖 Libro p. ${ch.bookPage} / PDF p. ${pdfPage}${hasProgressInCh ? ` · Última leída: PDF p. ${resumePage}` : ""} · ⏱️ ~${ch.estMinutes} min</div>
+          <span class="pill" style="background:${part.color}22;color:${part.color};">${part.volume === 2 ? `Vol. 2 · ${part.roman}` : `Parte ${part.roman}`}: ${part.titleEs}</span>
+          <h2 style="margin-top:8px;font-size:1.3rem;">Capítulo ${ch.volChapter || ch.id}: ${escapeHtml(ch.titleEs)}</h2>
+          <div class="muted">${escapeHtml(ch.title)} · 📖 Libro p. <strong>${rg.startBook}–${rg.endBook}</strong> · PDF p. <strong>${rg.startPdf}–${rg.endPdf}</strong> (${rg.pageCount} págs.)${hasProgressInCh ? ` · Vas en PDF p. <strong>${resumePage}</strong> (${chPct}%)` : ""} · ⏱️ ~${ch.estMinutes} min</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;">
           <div class="status-selector">
@@ -593,10 +597,10 @@ window.CCNA_APP = (function () {
             <button class="btn btn-xs ${status === "done" ? "btn-success-soft" : "btn-ghost"}" data-set-st="done">✓ Dominado</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-xs ${hasProgressInCh ? "btn-primary" : "btn-secondary"}" id="btn-ch-pdf">${hasProgressInCh ? `📖 Continuar PDF (p. ${resumePage})` : `📖 Ver en PDF (p. ${pdfPage})`}</button>
-            ${hasProgressInCh ? `<button class="btn btn-xs btn-ghost" id="btn-ch-pdf-start" title="Abrir desde el inicio del capítulo (p. ${pdfPage})">↺ Inicio</button>` : ""}
-            <button class="btn btn-xs btn-secondary" id="btn-ch-quiz">📝 Quiz Parte ${part.roman}</button>
-            <button class="btn btn-xs btn-secondary" id="btn-ch-fc">🗂️ Flashcards Parte ${part.roman}</button>
+            <button class="btn btn-xs ${hasProgressInCh ? "btn-primary" : "btn-secondary"}" id="btn-ch-pdf">${hasProgressInCh ? `📖 Continuar PDF (p. ${resumePage} de ${rg.startPdf}–${rg.endPdf})` : `📖 Ver en PDF (p. ${rg.startPdf}–${rg.endPdf})`}</button>
+            ${hasProgressInCh ? `<button class="btn btn-xs btn-ghost" id="btn-ch-pdf-start" title="Abrir desde el inicio del capítulo (p. ${rg.startPdf})">↺ Inicio (${rg.startPdf})</button>` : ""}
+            <button class="btn btn-xs btn-secondary" id="btn-ch-quiz">📝 Quiz ${part.volume === 2 ? part.roman : `Parte ${part.roman}`}</button>
+            <button class="btn btn-xs btn-secondary" id="btn-ch-fc">🗂️ Flashcards</button>
           </div>
         </div>
       </div>

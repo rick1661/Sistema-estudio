@@ -4,6 +4,38 @@ window.CCNA_DATA = window.CCNA_DATA || {};
 
 window.CCNA_DATA.PDF_OFFSET = 54;
 
+// Exact Part Review start pages from Contents at a Glance (Vol. 1 & Vol. 2)
+window.CCNA_DATA.PART_REVIEW_PAGES = {
+  1: 80, 2: 172, 3: 260, 4: 344, 5: 436, 6: 518, 7: 606, 8: 688,
+  9: 64, 10: 168, 11: 284, 12: 352, 13: 444
+};
+
+window.CCNA_DATA.getChapterPageRange = function (ch) {
+  if (!ch) return null;
+  const vol = ch.volume || 1;
+  const offset = vol === 2 ? (window.CCNA_DATA.PDF_OFFSET_VOL2 || 46) : window.CCNA_DATA.PDF_OFFSET;
+  const sameVol = (window.CCNA_DATA.CHAPTERS || []).filter((c) => (c.volume || 1) === vol);
+  const idx = sameVol.findIndex((c) => c.id === ch.id);
+  const nextCh = idx >= 0 && idx < sameVol.length - 1 ? sameVol[idx + 1] : null;
+
+  let endBook;
+  if (nextCh && nextCh.partId === ch.partId) {
+    endBook = nextCh.bookPage - 1;
+  } else if (window.CCNA_DATA.PART_REVIEW_PAGES[ch.partId]) {
+    endBook = window.CCNA_DATA.PART_REVIEW_PAGES[ch.partId] - 1;
+  } else if (nextCh) {
+    endBook = nextCh.bookPage - 1;
+  } else {
+    endBook = ch.bookPage + 20;
+  }
+
+  const startBook = ch.bookPage;
+  const startPdf = startBook + offset;
+  const endPdf = endBook + offset;
+  const pageCount = Math.max(1, endBook - startBook + 1);
+  return { startBook, endBook, startPdf, endPdf, pageCount, vol };
+};
+
 window.CCNA_DATA.PARTS = [
   {
     id: 1,
