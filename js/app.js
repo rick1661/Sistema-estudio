@@ -275,7 +275,14 @@ window.CCNA_APP = (function () {
         const bookP = lastPdf - off;
         contBtn.textContent = `📖 Continuar lectura (Vol.${lastVol} p. ${bookP > 0 ? bookP : lastPdf})`;
         contBtn.classList.remove("hidden");
-        contBtn.onclick = () => openPdfAtPage(lastPdf, `Continuar lectura`, bookP > 0 ? bookP : lastPdf, lastVol);
+        contBtn.onclick = () => {
+          const chs = window.CCNA_DATA.CHAPTERS.filter((c) => (c.volume || 1) === lastVol);
+          const matchCh = chs.find((c) => {
+            const r = window.CCNA_DATA.getChapterPageRange(c);
+            return r && lastPdf >= r.startPdf && lastPdf <= r.endPdf;
+          });
+          openPdfAtPage(lastPdf, `Continuar lectura`, bookP > 0 ? bookP : lastPdf, lastVol, matchCh ? matchCh.id : null);
+        };
       } else {
         contBtn.classList.add("hidden");
       }
@@ -474,7 +481,7 @@ window.CCNA_APP = (function () {
       selectedChapterId = nextCh.id;
       switchView("chapters");
     };
-    document.getElementById("btn-open-next-pdf").onclick = () => openPdfAtPage(resumePdfPage, `Capítulo ${nextCh.id}: ${nextCh.titleEs}`, nextCh.bookPage, nextCh.volume || 1);
+    document.getElementById("btn-open-next-pdf").onclick = () => openPdfAtPage(resumePdfPage, `Capítulo ${nextCh.id}: ${nextCh.titleEs}`, nextCh.bookPage, nextCh.volume || 1, nextCh.id);
 
     // Recent Quizzes
     const recentEl = document.getElementById("dashboard-recent-quizzes");
@@ -696,12 +703,12 @@ window.CCNA_APP = (function () {
     });
 
     document.getElementById("btn-ch-pdf").onclick = () =>
-      openPdfAtPage(resumePage, `${ch.volume === 2 ? "Vol.2 " : ""}Capítulo ${ch.volChapter || ch.id}: ${ch.titleEs}`, ch.bookPage, ch.volume || 1);
+      openPdfAtPage(resumePage, `${ch.volume === 2 ? "Vol.2 " : ""}Capítulo ${ch.volChapter || ch.id}: ${ch.titleEs}`, ch.bookPage, ch.volume || 1, ch.id);
 
     const startPdfBtn = document.getElementById("btn-ch-pdf-start");
     if (startPdfBtn) {
       startPdfBtn.onclick = () =>
-        openPdfAtPage(pdfPage, `${ch.volume === 2 ? "Vol.2 " : ""}Capítulo ${ch.volChapter || ch.id}: ${ch.titleEs}`, ch.bookPage, ch.volume || 1);
+        openPdfAtPage(pdfPage, `${ch.volume === 2 ? "Vol.2 " : ""}Capítulo ${ch.volChapter || ch.id}: ${ch.titleEs}`, ch.bookPage, ch.volume || 1, ch.id);
     }
 
     document.getElementById("btn-ch-quiz").onclick = () => {
@@ -1703,7 +1710,7 @@ window.CCNA_APP = (function () {
   }
 
   // ==================== PDF VIEWER (VOL. 1 & VOL. 2) ====================
-  function openPdfAtPage(pdfPage, title, bookPage, volume = 1) {
+  function openPdfAtPage(pdfPage, title, bookPage, volume = 1, chapterId = null) {
     const targetUrl = volume === 2 ? (pdfVol2Url || pdfBlobUrl) : (pdfBlobUrl || pdfVol2Url);
     if (!targetUrl) {
       toast(`Libro p. ${bookPage} (PDF p. ${pdfPage}). Vincula tu PDF en el panel izquierdo para abrirlo aquí.`);
@@ -1712,7 +1719,7 @@ window.CCNA_APP = (function () {
     }
     currentPdfUrlWithPage = `${targetUrl}#page=${pdfPage}`;
     if (window.CCNA_PDF_READER) {
-      window.CCNA_PDF_READER.open(targetUrl, pdfPage, title || pdfFileName, bookPage, volume);
+      window.CCNA_PDF_READER.open(targetUrl, pdfPage, title || pdfFileName, bookPage, volume, chapterId);
     }
   }
 

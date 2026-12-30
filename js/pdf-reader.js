@@ -46,6 +46,7 @@ window.CCNA_PDF_READER = (function () {
   let currentVolume = 1;
   let currentPage = 1;
   let totalPages = 0;
+  let lockedRange = null; // { chapter, startPdf, endPdf, startBook, endBook, pageCount } when locked to a chapter
   let currentScale = 1.2;
   let nightMode = false;
   let twoPageMode = false;
@@ -190,13 +191,26 @@ window.CCNA_PDF_READER = (function () {
       .replace(/"/g, "&quot;");
   }
 
+  function getNavBounds() {
+    const minPage = lockedRange ? Math.max(1, lockedRange.startPdf) : 1;
+    const maxPage = lockedRange
+      ? Math.min(totalPages || lockedRange.endPdf, lockedRange.endPdf)
+      : (totalPages || 1);
+    return { minPage, maxPage: Math.max(minPage, maxPage) };
+  }
+
   function updateHeaderInfo() {
-    const { bookPage, chapter } = detectChapterForPdfPage(currentPage);
-    const rg = chapter && window.CCNA_DATA?.getChapterPageRange ? window.CCNA_DATA.getChapterPageRange(chapter) : null;
+    const detected = detectChapterForPdfPage(currentPage);
+    const chapter = (lockedRange && lockedRange.chapter) || detected.chapter;
+    const bookPage = detected.bookPage;
+    const rg = lockedRange || (chapter && window.CCNA_DATA?.getChapterPageRange ? window.CCNA_DATA.getChapterPageRange(chapter) : null);
+    const { minPage, maxPage } = getNavBounds();
     const titleEl = document.getElementById("pdf-modal-title");
     const subEl = document.getElementById("pdf-modal-subtitle");
     const pageInput = document.getElementById("pdf-page-input");
     const totalEl = document.getElementById("pdf-page-total");
+    const prevBtn = document.getElementById("pdf-btn-prev");
+    const nextBtn = document.getElementById("pdf-btn-next");
     const zoomLabel = document.getElementById("pdf-zoom-label");
     const saveNoteBtn = document.getElementById("btn-tr-save-note");
     const chBar = document.getElementById("pdf-chapter-range-bar");
@@ -226,19 +240,36 @@ window.CCNA_PDF_READER = (function () {
             <span class="muted mono" style="font-size:0.78rem;">Pág. ${inChIdx}/${rg.pageCount} (${pct}%)</span>
           </div>
           <div class="pdf-ch-range-actions">
-            <div class="progress-track" style="width:120px;height:6px;"><div class="progress-fill" style="width:${pct}%"></div></div>
+            <div class="progress-track" style="width:110px;height:6px;"><div class="progress-fill" style="width:${pct}%"></div></div>
             <button type="button" class="btn btn-xs btn-ghost" id="btn-pdf-ch-start" title="Ir al inicio del capítulo">⏮ Inicio (${rg.startPdf})</button>
             <button type="button" class="btn btn-xs btn-ghost" id="btn-pdf-ch-end" title="Ir al final del capítulo">Fin (${rg.endPdf}) ⏭</button>
+            <button type="button" class="btn btn-xs ${lockedRange ? "btn-primary" : "btn-ghost"}" id="btn-pdf-ch-lock" title="Bloquear o desbloquear navegación solo a este capítulo">${lockedRange ? "🔒 Solo este cap." : "🔓 Libro libre"}</button>
           </div>
         `;
         document.getElementById("btn-pdf-ch-start").onclick = () => renderPage(rg.startPdf);
         document.getElementById("btn-pdf-ch-end").onclick = () => renderPage(Math.min(totalPages || rg.endPdf, rg.endPdf));
+        document.getElementById("btn-pdf-ch-lock").onclick = () => {
+          if (lockedRange) {
+            lockedRange = null;
+            window.CCNA_APP?.toast("🔓 Navegación libre por todo el libro activada.");
+          } else if (chapter && rg) {
+            lockedRange = Object.assign({ chapter }, rg);
+            window.CCNA_APP?.toast(`🔒 Bloqueado al Capítulo ${chapter.volChapter || chapter.id} (PDF p. ${rg.startPdf}–${rg.endPdf}).`);
+          }
+          updateHeaderInfo();
+        };
       } else {
         chBar.classList.add("hidden");
       }
     }
-    if (pageInput) pageInput.value = currentPage;
-    if (totalEl) totalEl.textContent = `/ ${totalPages || "?"}`;
+    if (pageInput) {
+      pageInput.min = String(minPage);
+      pageInput.max = String(maxPage);
+      pageInput.value = currentPage;
+    }
+    if (totalEl) totalEl.textContent = lockedRange ? `(${minPage}–${maxPage})` : `/ ${totalPages || "?"}`;
+    if (prevBtn) prevBtn.disabled = currentPage <= minPage;
+    if (nextBtn) nextBtn.disabled = currentPage >= maxPage;
     if (zoomLabel) zoomLabel.textContent = `${Math.round(currentScale * 100)}%`;
     if (saveNoteBtn) {
       saveNoteBtn.textContent = chapter ? `📝 Guardar en notas (Cap. ${chapter.volChapter || chapter.id})` : "📝 Guardar en notas";
@@ -385,8 +416,9 @@ window.CCNA_PDF_READER = (function () {
 
     if (resBox) resBox.innerHTML = `<span class="muted" style="font-size:0.78rem;">Buscando "${escapeHtml(activeSearchQuery)}"...</span>`;
     const qLow = activeSearchQuery.toLowerCase();
-    const start = currentPage;
-    const end = Math.min(totalPages, currentPage + 24);
+    const { minPage, maxPage } = getNavBounds();
+    const start = lockedRange ? minPage : currentPage;
+    const end = lockedRange ? maxPage : Math.min(totalPages, currentPage + 24);
     const matches = [];
 
     for (let p = start; p <= end; p++) {
@@ -685,11 +717,13 @@ window.CCNA_PDF_READER = (function () {
 
   async function renderPage(num) {
     if (!pdfDoc) return;
-    currentPage = Math.max(1, Math.min(totalPages, num));
+    const { minPage, maxPage } = getNavBounds();
+    const clamped = Math.max(minPage, Math.min(maxPage, Number(num) || minPage));
+    currentPage = clamped;
     window.CCNA_STATE.setPdfLastPage(currentPage, currentVolume);
-    const detected = detectChapterForPdfPage(currentPage);
-    if (detected && detected.chapter) {
-      window.CCNA_STATE.setChapterPdfPage(detected.chapter.id, currentPage);
+    const chapterToSave = (lockedRange && lockedRange.chapter) || detectChapterForPdfPage(currentPage).chapter;
+    if (chapterToSave) {
+      window.CCNA_STATE.setChapterPdfPage(chapterToSave.id, currentPage);
     }
     if (window.CCNA_APP && window.CCNA_APP.refreshDashboard) window.CCNA_APP.refreshDashboard();
     updateHeaderInfo();
@@ -728,7 +762,7 @@ window.CCNA_PDF_READER = (function () {
       const effectiveScale = twoPageMode ? Math.min(currentScale, 0.95) : currentScale;
       await renderSinglePageToSlot(currentPage, canvas, textLayerDiv, document.getElementById("pdf-highlight-layer"), pageWrap, effectiveScale);
 
-      if (twoPageMode && currentPage + 1 <= totalPages && pageWrap2 && canvas2 && textLayer2) {
+      if (twoPageMode && currentPage + 1 <= maxPage && pageWrap2 && canvas2 && textLayer2) {
         pageWrap2.classList.remove("hidden");
         await renderSinglePageToSlot(currentPage + 1, canvas2, textLayer2, document.getElementById("pdf-highlight-layer-2"), pageWrap2, effectiveScale);
       } else if (pageWrap2) {
@@ -828,13 +862,22 @@ window.CCNA_PDF_READER = (function () {
       : `<p class="muted">Sin coincidencias en el glosario offline.</p>`;
   }
 
-  async function open(url, pdfPage, title, bookPage, volume = 1) {
+  async function open(url, pdfPage, title, bookPage, volume = 1, chapterId = null) {
     const modal = document.getElementById("pdf-modal");
     if (!modal) return;
     modal.classList.remove("hidden");
     currentVolume = volume || 1;
     currentPage = Math.max(1, Number(pdfPage) || 1);
     nativeFallback = false;
+
+    // Lock navigation strictly to chapter range when opened for a specific chapter
+    if (chapterId && window.CCNA_DATA?.CHAPTERS && window.CCNA_DATA?.getChapterPageRange) {
+      const ch = window.CCNA_DATA.CHAPTERS.find((c) => c.id === chapterId);
+      const rg = ch ? window.CCNA_DATA.getChapterPageRange(ch) : null;
+      lockedRange = ch && rg ? Object.assign({ chapter: ch }, rg) : null;
+    } else {
+      lockedRange = null;
+    }
     updateHeaderInfo();
 
     const lib = getPdfLib();
@@ -911,7 +954,10 @@ window.CCNA_PDF_READER = (function () {
     if (pageInput) {
       pageInput.addEventListener("change", () => {
         const val = Number(pageInput.value);
-        if (val >= 1 && val <= totalPages) renderPage(val);
+        const { minPage, maxPage } = getNavBounds();
+        if (!Number.isNaN(val)) {
+          renderPage(Math.max(minPage, Math.min(maxPage, val)));
+        }
       });
     }
     if (zoomIn) zoomIn.addEventListener("click", () => { currentScale = Math.min(2.4, +(currentScale + 0.15).toFixed(2)); renderPage(currentPage); });
