@@ -35,6 +35,9 @@ window.CCNA_MULTI_CLI = (function () {
         "GigabitEthernet0/1": { ip: null, mask: null, shutdown: true }
       },
       staticRoutes: [],
+      acls: [],
+      natOverload: false,
+      natTranslations: [],
       ospf: { processId: null, networks: [], passiveInterfaces: [] },
       log: []
     };
@@ -231,6 +234,115 @@ window.CCNA_MULTI_CLI = (function () {
         }
         return { ok: false, hops: [], reason: `Host ${targetIp} inalcanzable.` };
       }
+    },
+    {
+      id: "mlab-nat-acl",
+      title: "4. Vol.2: ACL Extendida + PAT/NAT Overload (PC-LAN — R-EDGE — WEB-SRV)",
+      chapters: "Vol.2 Caps. 3 y 10",
+      description: "Configura PAT Overload en R-EDGE para que PC-LAN salga a Internet (198.51.100.10), bloquea Telnet (puerto 23) con ACL 100 permitiendo HTTPS/Web, prueba 'curl 198.51.100.10:443' y 'telnet 198.51.100.10' desde PC-LAN y revisa 'show ip nat translations'.",
+      nodes: [
+        { id: "PC-LAN", x: 75, y: 128, label: "PC-LAN", sub: "192.168.10.10/24" },
+        { id: "R-EDGE", x: 295, y: 128, label: "R-EDGE (NAT/ACL)", sub: ".10.1 | 203.0.113.2" },
+        { id: "WEB-SRV", x: 515, y: 128, label: "WEB-SRV (Inet)", sub: "198.51.100.10 (443/23)" }
+      ],
+      edges: [
+        { a: "PC-LAN", b: "R-EDGE", label: "Gi0/0 (Inside)" },
+        { a: "R-EDGE", b: "WEB-SRV", label: "Gi0/1 (Outside · Public)" }
+      ],
+      createDevices: () => ({
+        "PC-LAN": makeHost("PC-LAN", "192.168.10.10", "255.255.255.0", "192.168.10.1"),
+        "R-EDGE": makeRouter("R-EDGE", (r) => {
+          r.interfaces["GigabitEthernet0/0"] = { ip: "192.168.10.1", mask: "255.255.255.0", shutdown: false };
+          r.interfaces["GigabitEthernet0/1"] = { ip: "203.0.113.2", mask: "255.255.255.252", shutdown: false };
+        }),
+        "WEB-SRV": makeHost("WEB-SRV", "198.51.100.10", "255.255.255.0", "203.0.113.1")
+      }),
+      tasks: [
+        { label: "R-EDGE: Marcar Gi0/0 como 'ip nat inside' y Gi0/1 como 'ip nat outside'", hint: "En R-EDGE: int g0/0 → ip nat inside → int g0/1 → ip nat outside", check: (d) => d["R-EDGE"].interfaces["GigabitEthernet0/0"].natRole === "inside" && d["R-EDGE"].interfaces["GigabitEthernet0/1"].natRole === "outside" },
+        { label: "R-EDGE: Configurar ACL 1 + 'ip nat inside source list 1 interface Gi0/1 overload'", hint: "access-list 1 permit 192.168.10.0 0.0.0.255 → ip nat inside source list 1 interface Gi0/1 overload", check: (d) => d["R-EDGE"].natOverload === true && d["R-EDGE"].acls.some(a => a.includes("1") && a.includes("192.168.10.0")) },
+        { label: "R-EDGE: ACL 100 bloqueando Telnet (eq 23) + permit ip any any aplicada en Gi0/0 in", hint: "access-list 100 deny tcp any any eq 23 → access-list 100 permit ip any any → int g0/0 → ip access-group 100 in", check: (d) => d["R-EDGE"].acls.some(a => /100.*deny\s+tcp.*eq\s+(23|telnet)/i.test(a)) && d["R-EDGE"].acls.some(a => /100.*permit\s+(ip|tcp)/i.test(a)) && d["R-EDGE"].interfaces["GigabitEthernet0/0"].aclIn === "100" },
+        { label: "PC-LAN: Comprobar HTTPS permitido ('curl 198.51.100.10:443') y Telnet bloqueado ('telnet 198.51.100.10')", hint: "En PC-LAN ejecuta ambos: curl 198.51.100.10:443  y  telnet 198.51.100.10", check: (d, meta) => meta.httpsOk === true && meta.telnetBlocked === true }
+      ],
+      evaluatePath: (d, fromHost, targetIp, opts = {}) => {
+        const r = d["R-EDGE"];
+        const natReady = r.interfaces["GigabitEthernet0/0"].natRole === "inside" && r.interfaces["GigabitEthernet0/1"].natRole === "outside" && r.natOverload && r.acls.some(a => a.includes("1") && a.includes("192.168.10.0"));
+        const aclApplied = r.interfaces["GigabitEthernet0/0"].aclIn === "100";
+        const blocksTelnet = aclApplied && r.acls.some(a => /100.*deny\s+tcp.*eq\s+(23|telnet)/i.test(a));
+        const permitsRest = !aclApplied || r.acls.some(a => /100.*permit\s+(ip|tcp)/i.test(a));
+
+        if (targetIp === d[fromHost].ip) return { ok: true, hops: [targetIp], ttl: 128 };
+        if (targetIp === "192.168.10.1") return { ok: true, hops: ["192.168.10.1"], ttl: 255 };
+        if (targetIp !== "198.51.100.10") return { ok: false, hops: ["192.168.10.1"], reason: `Destino ${targetIp} inalcanzable.` };
+
+        if (opts.port === 23 && blocksTelnet) {
+          return { ok: false, blockedByAcl: true, hops: ["192.168.10.1"], reason: "Bloqueado por ACL 100 en R-EDGE:Gi0/0 (deny tcp any any eq 23)." };
+        }
+        if (!permitsRest) {
+          return { ok: false, blockedByAcl: true, hops: ["192.168.10.1"], reason: "Bloqueado por 'deny any' implícito al final de ACL 100 (falta 'access-list 100 permit ip any any')." };
+        }
+        if (!natReady) {
+          return { ok: false, hops: ["192.168.10.1"], reason: "NAT Overload (PAT) no está completo en R-EDGE: la IP privada 192.168.10.10 no puede enrutarse hacia Internet sin traducción." };
+        }
+        // Record live PAT translation
+        const srcPort = 51000 + (r.natTranslations.length * 7 + 42);
+        const dstPort = opts.port || 80;
+        r.natTranslations.push({
+          proto: opts.proto || "tcp",
+          insideGlobal: `203.0.113.2:${srcPort}`,
+          insideLocal: `192.168.10.10:${srcPort}`,
+          outside: `198.51.100.10:${dstPort}`
+        });
+        return { ok: true, hops: ["192.168.10.1", "203.0.113.1", "198.51.100.10"], ttl: 126, natUsed: `203.0.113.2:${srcPort}` };
+      }
+    },
+    {
+      id: "mlab-hsrp",
+      title: "5. Vol.2: Alta Disponibilidad HSRP + Failover (PC1 — R1/R2 — SRV)",
+      chapters: "Vol.2 Cap. 12",
+      description: "Configura HSRP grupo 1 (IP virtual 192.168.10.1) en R1 (prioridad 110 + preempt) y R2, verifica 'show standby brief', luego simula la caída de R1 ('int g0/0 → shutdown') y comprueba que PC1 mantiene conectividad por R2.",
+      nodes: [
+        { id: "PC1", x: 75, y: 128, label: "PC1", sub: "GW Virtual .10.1" },
+        { id: "R1", x: 285, y: 68, label: "R1 (Active)", sub: "Gi0/0: .10.2 (P110)" },
+        { id: "R2", x: 285, y: 188, label: "R2 (Standby)", sub: "Gi0/0: .10.3 (P100)" },
+        { id: "SRV", x: 515, y: 128, label: "SRV Core", sub: "10.99.0.10" }
+      ],
+      edges: [
+        { a: "PC1", b: "R1", label: "HSRP G1 (.10.1)" },
+        { a: "PC1", b: "R2", label: "HSRP G1 (.10.1)" },
+        { a: "R1", b: "SRV", label: "Uplink R1" },
+        { a: "R2", b: "SRV", label: "Uplink R2" }
+      ],
+      createDevices: () => ({
+        PC1: makeHost("PC1", "192.168.10.10", "255.255.255.0", "192.168.10.1"),
+        R1: makeRouter("R1", (r) => {
+          r.interfaces["GigabitEthernet0/0"] = { ip: "192.168.10.2", mask: "255.255.255.0", shutdown: false };
+          r.interfaces["GigabitEthernet0/1"] = { ip: "10.99.0.1", mask: "255.255.255.0", shutdown: false };
+        }),
+        R2: makeRouter("R2", (r) => {
+          r.interfaces["GigabitEthernet0/0"] = { ip: "192.168.10.3", mask: "255.255.255.0", shutdown: false };
+          r.interfaces["GigabitEthernet0/1"] = { ip: "10.99.0.2", mask: "255.255.255.0", shutdown: false };
+        }),
+        SRV: makeHost("SRV", "10.99.0.10", "255.255.255.0", "10.99.0.1")
+      }),
+      tasks: [
+        { label: "R1: En Gi0/0 configurar standby 1 ip 192.168.10.1, priority 110 y preempt", hint: "En R1: int g0/0 → standby 1 ip 192.168.10.1 → standby 1 priority 110 → standby 1 preempt", check: (d) => d.R1.interfaces["GigabitEthernet0/0"].hsrpIp === "192.168.10.1" && d.R1.interfaces["GigabitEthernet0/0"].hsrpPrio === 110 && d.R1.interfaces["GigabitEthernet0/0"].hsrpPreempt === true },
+        { label: "R2: En Gi0/0 configurar standby 1 ip 192.168.10.1", hint: "En R2: int g0/0 → standby 1 ip 192.168.10.1", check: (d) => d.R2.interfaces["GigabitEthernet0/0"].hsrpIp === "192.168.10.1" },
+        { label: "Simular caída de R1 ('int g0/0 → shutdown') y probar failover con 'ping 10.99.0.10' desde PC1", hint: "En R1: int g0/0 → shutdown. Luego en PC1: ping 10.99.0.10 (verás tráfico cruzar por R2)", check: (d, meta) => d.R1.interfaces["GigabitEthernet0/0"].shutdown === true && meta.failoverPingOk === true }
+      ],
+      evaluatePath: (d, fromHost, targetIp) => {
+        const r1If = d.R1.interfaces["GigabitEthernet0/0"];
+        const r2If = d.R2.interfaces["GigabitEthernet0/0"];
+        const r1Up = !r1If.shutdown && r1If.hsrpIp === "192.168.10.1";
+        const r2Up = !r2If.shutdown && r2If.hsrpIp === "192.168.10.1";
+        if (targetIp === d[fromHost].ip) return { ok: true, hops: [targetIp], ttl: 128 };
+        if (!r1Up && !r2Up) {
+          return { ok: false, hops: [], reason: "Ningún router está respondiendo por la IP Virtual HSRP 192.168.10.1." };
+        }
+        const activeGw = r1Up && (!r2Up || (r1If.hsrpPrio || 100) >= (r2If.hsrpPrio || 100)) ? "R1 (192.168.10.2)" : "R2 (192.168.10.3)";
+        if (targetIp === "192.168.10.1") return { ok: true, hops: [`192.168.10.1 vía ${activeGw}`], ttl: 255, viaR2: activeGw.startsWith("R2") };
+        if (targetIp === "10.99.0.10") return { ok: true, hops: [`192.168.10.1 vía ${activeGw}`, "10.99.0.10"], ttl: 127, viaR2: activeGw.startsWith("R2") };
+        return { ok: false, hops: [], reason: `Destino ${targetIp} no encontrado.` };
+      }
     }
   ];
 
@@ -265,7 +377,7 @@ window.CCNA_MULTI_CLI = (function () {
   function execHostCmd(d, raw) {
     const low = raw.toLowerCase();
     if (low === "help" || low === "?") {
-      pushLog(d.hostname, "Comandos de PC:\n  ipconfig              Ver IP, máscara y gateway\n  ping <ip-destino>     Probar conectividad ICMP real en la topología\n  tracert <ip-destino>  Rastrear saltos reales hacia el destino", "term-hint");
+      pushLog(d.hostname, "Comandos de PC:\n  ipconfig              Ver IP, máscara y gateway\n  ping <ip-destino>     Probar conectividad ICMP real en la topología\n  tracert <ip-destino>  Rastrear saltos reales hacia el destino\n  curl <ip>:443         Probar acceso Web/HTTPS (Topología 4 NAT/ACL)\n  telnet <ip>           Probar acceso Telnet puerto 23 (Topología 4)", "term-hint");
       return;
     }
     if (low === "ipconfig") {
@@ -273,14 +385,41 @@ window.CCNA_MULTI_CLI = (function () {
       return;
     }
     let m;
+    if ((m = raw.match(/^curl\s+([\d.]+)(?::(\d+))?$/i))) {
+      const target = m[1];
+      const port = Number(m[2] || 80);
+      const topo = TOPOLOGIES[activeTopoIdx];
+      const res = topo.evaluatePath(devices, d.hostname, target, { port, proto: "tcp" });
+      if (res.ok) {
+        pushLog(d.hostname, `Connecting to ${target}:${port}${res.natUsed ? ` (NAT PAT: ${res.natUsed})` : ""}...\nHTTP/1.1 200 OK\nServer: Cisco-Lab-Web\nContent-Type: text/html — Conexión exitosa.`, "term-sys");
+        if (port === 443 || port === 80) metaState.httpsOk = true;
+      } else {
+        pushLog(d.hostname, `curl: (7) Failed to connect to ${target}:${port}.\n[Diagnóstico]: ${res.reason}`, "term-err");
+      }
+      return;
+    }
+    if ((m = raw.match(/^telnet\s+([\d.]+)$/i))) {
+      const target = m[1];
+      const topo = TOPOLOGIES[activeTopoIdx];
+      const res = topo.evaluatePath(devices, d.hostname, target, { port: 23, proto: "tcp" });
+      if (res.ok) {
+        pushLog(d.hostname, `Connected to ${target} (Puerto 23 Telnet ABIERTO — ¡recuerda bloquearlo con ACL 100!)`, "term-hint");
+      } else {
+        pushLog(d.hostname, `Connecting To ${target}... Could not open connection (port 23).\n[Diagnóstico]: ${res.reason}`, res.blockedByAcl ? "term-sys" : "term-err");
+        if (res.blockedByAcl) metaState.telnetBlocked = true;
+      }
+      return;
+    }
     if ((m = raw.match(/^ping\s+(\S+)$/i))) {
       const target = m[1];
       const topo = TOPOLOGIES[activeTopoIdx];
-      const res = topo.evaluatePath(devices, d.hostname, target);
+      const res = topo.evaluatePath(devices, d.hostname, target, { port: 0, proto: "icmp" });
       pushLog(d.hostname, `Pinging ${target} with 32 bytes of data:`);
       if (res.ok) {
-        pushLog(d.hostname, `Reply from ${target}: bytes=32 time=2ms TTL=${res.ttl}\nReply from ${target}: bytes=32 time=1ms TTL=${res.ttl}\nReply from ${target}: bytes=32 time=2ms TTL=${res.ttl}\nReply from ${target}: bytes=32 time=1ms TTL=${res.ttl}\n\nPing statistics for ${target}: Sent = 4, Received = 4, Lost = 0 (0% loss)`, "term-sys");
+        const extra = res.viaR2 ? "  [Failover activo vía R2!]" : res.natUsed ? `  [NAT: ${res.natUsed}]` : "";
+        pushLog(d.hostname, `Reply from ${target}: bytes=32 time=2ms TTL=${res.ttl}${extra}\nReply from ${target}: bytes=32 time=1ms TTL=${res.ttl}\nReply from ${target}: bytes=32 time=2ms TTL=${res.ttl}\nReply from ${target}: bytes=32 time=1ms TTL=${res.ttl}\n\nPing statistics for ${target}: Sent = 4, Received = 4, Lost = 0 (0% loss)`, "term-sys");
         if (target !== d.ip && target !== d.gw) metaState.pingSuccess = true;
+        if (res.viaR2 && target === "10.99.0.10") metaState.failoverPingOk = true;
       } else {
         pushLog(d.hostname, `Request timed out.\nRequest timed out.\n[Diagnóstico de Red]: ${res.reason}`, "term-err");
       }
@@ -362,6 +501,10 @@ window.CCNA_MULTI_CLI = (function () {
     if (d.mode === "config") {
       if ((m = raw.match(/^ip\s+route\s+(\S+)\s+(\S+)\s+(\S+)$/i)) && d.kind === "router") {
         d.staticRoutes.push({ dest: m[1], mask: m[2], nextHop: m[3] });
+      } else if (/^access-list\s+\d+\s+(permit|deny)\s+.+$/i.test(raw) && d.kind === "router") {
+        d.acls.push(raw);
+      } else if (/^ip\s+nat\s+inside\s+source\s+list\s+\S+\s+interface\s+\S+\s+overload$/i.test(raw) && d.kind === "router") {
+        d.natOverload = true;
       } else if ((m = raw.match(/^hostname\s+(\S+)$/i))) {
         d.hostname = m[1];
       } else {
@@ -389,11 +532,23 @@ window.CCNA_MULTI_CLI = (function () {
           it.ip = m[1];
           it.mask = m[2];
         }
+      } else if ((m = raw.match(/^ip\s+nat\s+(inside|outside)$/i))) {
+        it.natRole = m[1].toLowerCase();
+      } else if ((m = raw.match(/^ip\s+access-group\s+(\S+)\s+(in|out)$/i))) {
+        if (m[2].toLowerCase() === "in") it.aclIn = m[1];
+        else it.aclOut = m[1];
+      } else if ((m = raw.match(/^standby\s+\d+\s+ip\s+(\S+)$/i))) {
+        it.hsrpIp = m[1];
+      } else if ((m = raw.match(/^standby\s+\d+\s+priority\s+(\d+)$/i))) {
+        it.hsrpPrio = Number(m[1]);
+      } else if (/^standby\s+\d+\s+preempt$/i.test(raw)) {
+        it.hsrpPreempt = true;
       } else if (/^no\s+shut(down)?$/i.test(raw)) {
         it.shutdown = false;
         pushLog(d.hostname, `%LINK-3-UPDOWN: Interface ${d.currentIf}, changed state to up`, "term-sys");
       } else if (/^shut(down)?$/i.test(raw)) {
         it.shutdown = true;
+        pushLog(d.hostname, `%LINK-5-CHANGED: Interface ${d.currentIf}, changed state to administratively down`, "term-hint");
       } else {
         pushLog(d.hostname, "% Comando de interfaz no reconocido. Escribe '?' para ayuda.", "term-err");
       }
@@ -442,6 +597,37 @@ window.CCNA_MULTI_CLI = (function () {
       } else {
         pushLog(d.hostname, "(Sin vecinos OSPF formados todavía)");
       }
+    } else if (/^sh(ow)?\s+ip\s+nat\s+trans/.test(low) && d.kind === "router") {
+      if (!d.natTranslations.length) {
+        pushLog(d.hostname, "(Sin traducciones NAT activas todavía — genera tráfico desde PC-LAN con 'curl 198.51.100.10:443')");
+      } else {
+        let lines = ["Pro Inside global         Inside local          Outside local         Outside global"];
+        d.natTranslations.forEach((t) => {
+          lines.push(`${t.proto.padEnd(3)} ${t.insideGlobal.padEnd(21)} ${t.insideLocal.padEnd(21)} ${t.outside.padEnd(21)} ${t.outside}`);
+        });
+        pushLog(d.hostname, lines.join("\n"), "term-sys");
+      }
+    } else if (/^sh(ow)?\s+standby/.test(low) && d.kind === "router") {
+      const it = d.interfaces["GigabitEthernet0/0"];
+      if (!it || !it.hsrpIp) {
+        pushLog(d.hostname, "(HSRP no configurado en Gi0/0)");
+      } else {
+        const peer = d.hostname === "R1" ? devices.R2 : devices.R1;
+        const pIf = peer?.interfaces?.["GigabitEthernet0/0"];
+        const selfUp = !it.shutdown;
+        const peerUp = pIf && !pIf.shutdown && pIf.hsrpIp === it.hsrpIp;
+        let stateStr = "Init";
+        if (selfUp) {
+          if (!peerUp || (it.hsrpPrio || 100) > (pIf.hsrpPrio || 100) || ((it.hsrpPrio || 100) === (pIf.hsrpPrio || 100) && d.hostname === "R1")) {
+            stateStr = "Active";
+          } else {
+            stateStr = "Standby";
+          }
+        }
+        pushLog(d.hostname, `Interface   Grp  Pri P State    Active          Standby         Virtual IP\nGi0/0       1    ${String(it.hsrpPrio || 100).padEnd(3)} ${it.hsrpPreempt ? "P" : " "} ${stateStr.padEnd(8)} ${stateStr === "Active" ? "local          " : (pIf?.ip || "unknown").padEnd(15)} ${stateStr === "Standby" ? "local          " : (peerUp ? pIf.ip : "unknown").padEnd(15)} ${it.hsrpIp}`, "term-sys");
+      }
+    } else if (/^sh(ow)?\s+access-lists?/.test(low) && d.kind === "router") {
+      pushLog(d.hostname, d.acls.length ? d.acls.join("\n") : "(Sin ACLs configuradas)");
     } else if (/^sh(ow)?\s+ip\s+route/.test(low) && d.kind === "router") {
       let lines = ["Codes: C - connected, S - static, O - OSPF", ""];
       Object.entries(d.interfaces).forEach(([n, it]) => {

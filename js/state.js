@@ -48,7 +48,7 @@ window.CCNA_STATE = (function () {
       recallStats: { memoryTablesSolved: [], dragDropSolved: [] },
       diktaScores: {},
       studyPlan: { targetDate: null, hoursPerWeek: 8, startDate: null },
-      pdfReading: { lastPage: null, lastVolume: 1, bookmarks: [], chapterPages: {} },
+      pdfReading: { lastPage: null, lastVolume: 1, bookmarks: [], chapterPages: {}, highlights: {} },
       speedSubnet: { bestScore: 0, bestStreak: 0, gamesPlayed: 0 },
       pomodorosCompleted: 0,
       lastStudyDate: null,
@@ -67,7 +67,10 @@ window.CCNA_STATE = (function () {
       pdfReading: Object.assign(
         base.pdfReading,
         raw.pdfReading || {},
-        { chapterPages: Object.assign({}, raw.pdfReading?.chapterPages || {}) }
+        {
+          chapterPages: Object.assign({}, raw.pdfReading?.chapterPages || {}),
+          highlights: Object.assign({}, raw.pdfReading?.highlights || {})
+        }
       ),
       speedSubnet: Object.assign(base.speedSubnet, raw.speedSubnet || {})
     });
@@ -621,8 +624,26 @@ window.CCNA_STATE = (function () {
   }
 
   function removePdfBookmark(pdfPage) {
-    state.pdfReading = state.pdfReading || { lastPage: null, bookmarks: [] };
+    state.pdfReading = state.pdfReading || { lastPage: null, lastVolume: 1, bookmarks: [], chapterPages: {}, highlights: {} };
     state.pdfReading.bookmarks = (state.pdfReading.bookmarks || []).filter((b) => b.page !== pdfPage);
+    save(true);
+  }
+
+  function addPdfHighlight(pageKey, item) {
+    state.pdfReading = state.pdfReading || { lastPage: null, lastVolume: 1, bookmarks: [], chapterPages: {}, highlights: {} };
+    state.pdfReading.highlights = state.pdfReading.highlights || {};
+    if (!state.pdfReading.highlights[pageKey]) state.pdfReading.highlights[pageKey] = [];
+    const entry = Object.assign({ id: "hl_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) }, item);
+    state.pdfReading.highlights[pageKey].push(entry);
+    save(true);
+    return entry;
+  }
+
+  function removePdfHighlight(pageKey, hlId) {
+    const map = state.pdfReading?.highlights;
+    if (!map || !map[pageKey]) return;
+    map[pageKey] = map[pageKey].filter((h) => h.id !== hlId);
+    if (map[pageKey].length === 0) delete map[pageKey];
     save(true);
   }
 
@@ -760,6 +781,8 @@ window.CCNA_STATE = (function () {
     getChapterPdfPage,
     togglePdfBookmark,
     removePdfBookmark,
+    addPdfHighlight,
+    removePdfHighlight,
     recordSpeedSubnet,
     addCustomFlashcard,
     recordSubnetAttempt,

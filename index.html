@@ -135,6 +135,7 @@
             </div>
             <div class="header-actions">
               <button class="btn btn-secondary hidden" id="btn-continue-pdf">📖 Continuar lectura</button>
+              <button class="btn btn-secondary" id="btn-open-notebook">📓 Mi Cuaderno</button>
               <button class="btn btn-primary" id="btn-quick-quiz">⚡ Quiz Rápido (10 preg.)</button>
               <button class="btn btn-secondary" id="btn-quick-subnet">🧮 Practicar Subnetting</button>
             </div>
@@ -212,6 +213,9 @@
             <div>
               <h1>Ruta de Estudio — 48 Capítulos (Vol. 1 y Vol. 2)</h1>
               <p class="subtitle">Explora resúmenes, trampas de examen, comandos IOS, Mini-Diagnósticos DIKTA y salto directo a tus PDFs de <code>Volumen 1</code> y <code>Volumen 2</code>.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-secondary" id="btn-open-notebook-ch">📓 Exportar Cuaderno de Apuntes</button>
             </div>
           </div>
 
@@ -528,7 +532,7 @@
 
           <div class="tabs-bar" id="cli-mode-tabs">
             <button class="tab-btn active" data-clitab="single">💻 1 Dispositivo (18 Labs)</button>
-            <button class="tab-btn" data-clitab="multi">🌐 Mini Packet Tracer (3 Topologías)</button>
+            <button class="tab-btn" data-clitab="multi">🌐 Mini Packet Tracer (5 Topologías)</button>
           </div>
 
           <div class="cli-mode-panel active" id="cli-panel-single">
@@ -631,14 +635,24 @@
       <div class="pdf-reader-body">
         <!-- Left: PDF.js Canvas + Selectable Text Layer -->
         <div class="pdf-canvas-stage" id="pdf-canvas-stage">
+          <div class="pdf-search-bar">
+            <form id="pdf-search-form" style="display:flex;gap:6px;align-items:center;">
+              <input type="search" id="pdf-search-input" class="text-input" style="padding:5px 10px;font-size:0.82rem;width:210px;" placeholder="🔍 Buscar texto en el capítulo..." />
+              <button type="submit" class="btn btn-xs btn-secondary">Buscar</button>
+              <button type="button" class="btn btn-xs btn-ghost" id="pdf-search-clear" title="Limpiar búsqueda">✕</button>
+            </form>
+            <div class="pdf-search-results" id="pdf-search-results"></div>
+          </div>
           <div class="pdf-page-loading hidden" id="pdf-page-loading">Renderizando página...</div>
           <div class="pdf-pages-row">
             <div class="pdf-page-container" id="pdf-page-container">
               <canvas id="pdf-canvas"></canvas>
+              <div class="highlightLayer" id="pdf-highlight-layer"></div>
               <div class="textLayer" id="pdf-text-layer"></div>
             </div>
             <div class="pdf-page-container hidden" id="pdf-page-container-2">
               <canvas id="pdf-canvas-2"></canvas>
+              <div class="highlightLayer" id="pdf-highlight-layer-2"></div>
               <div class="textLayer" id="pdf-text-layer-2"></div>
             </div>
           </div>
@@ -682,7 +696,10 @@
           </div>
 
           <div class="pdf-side-panel" id="pdf-side-bookmarks">
-            <div class="glossary-list" id="pdf-bookmarks-list"></div>
+            <div class="muted" style="font-size:0.76rem;font-weight:700;text-transform:uppercase;margin-bottom:6px;">⭐ Páginas Marcadas</div>
+            <div class="glossary-list" id="pdf-bookmarks-list" style="max-height:42%;margin-bottom:10px;"></div>
+            <div class="muted" style="font-size:0.76rem;font-weight:700;text-transform:uppercase;margin-bottom:6px;">🖍️ Resaltados Guardados</div>
+            <div class="glossary-list" id="pdf-highlights-list"></div>
           </div>
 
           <div class="pdf-side-panel" id="pdf-side-glossary">
@@ -696,6 +713,10 @@
       <div class="pdf-sel-popover hidden" id="pdf-selection-popover">
         <button class="btn btn-xs btn-primary" id="pop-btn-translate">🌐 Traducir ES</button>
         <button class="btn btn-xs btn-secondary" id="pop-btn-note">📝 A notas</button>
+        <span class="pdf-sep" style="height:16px;margin:0 2px;"></span>
+        <button class="hl-dot" data-hl-color="#fde047" style="background:#fde047;" title="Resaltar en amarillo"></button>
+        <button class="hl-dot" data-hl-color="#4ade80" style="background:#4ade80;" title="Resaltar en verde"></button>
+        <button class="hl-dot" data-hl-color="#f472b6" style="background:#f472b6;" title="Resaltar en rosa"></button>
       </div>
     </div>
   </div>
@@ -839,6 +860,24 @@
         </div>
       </div>
       <div class="modal-body" id="report-printable-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: Consolidated Study Notebook (Export MD / Print PDF) -->
+  <div class="modal-backdrop hidden" id="notebook-modal">
+    <div class="modal modal-report">
+      <div class="modal-header no-print">
+        <div>
+          <h3>📓 Mi Cuaderno de Apuntes CCNA 200-301</h3>
+          <span class="muted">Notas personales, resaltados del PDF, marcadores y preguntas por repasar</span>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-sm btn-secondary" id="btn-download-notebook-md">↓ Descargar .md</button>
+          <button class="btn btn-sm btn-primary" id="btn-print-notebook">🖨️ Imprimir / PDF</button>
+          <button class="icon-btn" id="btn-close-notebook-modal" aria-label="Cerrar">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="notebook-printable-body"></div>
     </div>
   </div>
 

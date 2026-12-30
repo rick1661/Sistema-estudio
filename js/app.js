@@ -1266,7 +1266,7 @@ window.CCNA_APP = (function () {
 
       <div class="plan-metrics">
         <div class="plan-metric"><div class="plan-metric-val">${doneCh}/${chapters.length}</div><div class="plan-metric-lbl">Capítulos Dominados</div></div>
-        <div class="plan-metric"><div class="plan-metric-val">${(st.completedLabs || []).length}/${window.CCNA_DATA.CLI_LABS.length} · ${(st.multiLabsSolved || []).length}/3</div><div class="plan-metric-lbl">Labs CLI · Multi-Dev</div></div>
+        <div class="plan-metric"><div class="plan-metric-val">${(st.completedLabs || []).length}/${window.CCNA_DATA.CLI_LABS.length} · ${(st.multiLabsSolved || []).length}/5</div><div class="plan-metric-lbl">Labs CLI · Multi-Dev</div></div>
         <div class="plan-metric"><div class="plan-metric-val">${avgAll}% · ${st.speedSubnet?.bestScore || 0}pts</div><div class="plan-metric-lbl">Prom. Quiz · Speed 60s</div></div>
       </div>
 
@@ -1293,12 +1293,154 @@ window.CCNA_APP = (function () {
               ? weakParts.map((w) => `<li>Reforzar <strong>Parte ${w.part.roman}: ${w.part.titleEs}</strong> (precisión actual: ${w.pct}%).</li>`).join("")
               : `<li>Realiza al menos un examen diagnóstico en <strong>Modo Examen Real Cisco (Estricto)</strong> para medir todos los dominios.</li>`
           }
-          <li>Completa las 4 Memory Tables (${(st.recallStats?.memoryTablesSolved || []).length}/4), 6 Drag & Drop (${(st.recallStats?.dragDropSolved || []).length}/6) y 3 Topologías Mini Packet Tracer (${(st.multiLabsSolved || []).length}/3).</li>
+          <li>Completa las 4 Memory Tables (${(st.recallStats?.memoryTablesSolved || []).length}/4), 6 Drag & Drop (${(st.recallStats?.dragDropSolved || []).length}/6) y 5 Topologías Mini Packet Tracer (${(st.multiLabsSolved || []).length}/5).</li>
         </ul>
       </div>
     `;
 
     modal.classList.remove("hidden");
+  }
+
+  function buildStudyNotebookData() {
+    const st = window.CCNA_STATE.get();
+    const user = window.CCNA_STATE.getActiveUser();
+    const notesList = window.CCNA_DATA.CHAPTERS
+      .filter((ch) => st.chapterNotes && st.chapterNotes[ch.id] && st.chapterNotes[ch.id].trim())
+      .map((ch) => ({ ch, text: st.chapterNotes[ch.id].trim() }));
+
+    const highlightsList = [];
+    Object.entries(st.pdfReading?.highlights || {}).forEach(([key, arr]) => {
+      const m = key.match(/^v(\d+):(\d+)$/);
+      const vol = m ? Number(m[1]) : 1;
+      const page = m ? Number(m[2]) : 1;
+      (arr || []).forEach((h) => highlightsList.push({ vol, page, color: h.color, text: h.text }));
+    });
+    highlightsList.sort((a, b) => (a.vol - b.vol) || (a.page - b.page));
+
+    const bookmarks = st.pdfReading?.bookmarks || [];
+    const missedQs = (st.missedQuestions || [])
+      .map((id) => window.CCNA_DATA.QUIZZES.find((q) => q.id === id))
+      .filter(Boolean);
+
+    return { user, notesList, highlightsList, bookmarks, missedQs };
+  }
+
+  function openStudyNotebook() {
+    const modal = document.getElementById("notebook-modal");
+    const body = document.getElementById("notebook-printable-body");
+    if (!modal || !body) return;
+    const { user, notesList, highlightsList, bookmarks, missedQs } = buildStudyNotebookData();
+
+    body.innerHTML = `
+      <div class="report-header-card">
+        <div>
+          <h2 style="font-size:1.18rem;">📓 Cuaderno de Apuntes — CCNA 200-301</h2>
+          <div class="muted">Estudiante: <strong>${escapeHtml(user ? user.name : "Estudiante")}</strong> · Generado: ${new Date().toLocaleDateString("es-ES")}</div>
+        </div>
+        <div class="muted" style="font-size:0.82rem;text-align:right;">
+          ${notesList.length} capítulos con notas · ${highlightsList.length} resaltados · ${bookmarks.length} marcadores · ${missedQs.length} preguntas de repaso
+        </div>
+      </div>
+
+      <div>
+        <h3 style="font-size:0.96rem;margin-bottom:8px;">📝 Mis Notas por Capítulo (${notesList.length})</h3>
+        ${
+          notesList.length
+            ? notesList
+                .map(
+                  (n) => `<div class="report-domain-row">
+                    <strong>${n.ch.volume === 2 ? `Vol.2 Cap.${n.ch.volChapter}` : `Cap.${n.ch.id}`}: ${escapeHtml(n.ch.titleEs)}</strong> <span class="muted">(Libro p. ${n.ch.bookPage})</span>
+                    <div style="white-space:pre-wrap;font-size:0.86rem;margin-top:6px;">${escapeHtml(n.text)}</div>
+                  </div>`
+                )
+                .join("")
+            : `<p class="muted">Aún no has escrito notas en los capítulos (o guardado traducciones desde el PDF).</p>`
+        }
+      </div>
+
+      <div>
+        <h3 style="font-size:0.96rem;margin-bottom:8px;">🖍️ Mis Resaltados del PDF (${highlightsList.length})</h3>
+        ${
+          highlightsList.length
+            ? highlightsList
+                .map(
+                  (h) => `<div class="report-domain-row" style="border-left:4px solid ${h.color};">
+                    <div class="muted" style="font-size:0.78rem;">Volumen ${h.vol} · Página PDF ${h.page}</div>
+                    <div style="font-size:0.86rem;margin-top:3px;">${escapeHtml(h.text)}</div>
+                  </div>`
+                )
+                .join("")
+            : `<p class="muted">Sin resaltados guardados todavía.</p>`
+        }
+      </div>
+
+      <div>
+        <h3 style="font-size:0.96rem;margin-bottom:8px;">⭐ Mis Marcadores del PDF (${bookmarks.length})</h3>
+        ${
+          bookmarks.length
+            ? `<ul class="bullet-list" style="font-size:0.86rem;">${bookmarks.map((b) => `<li><strong>PDF p. ${b.page}${b.bookPage ? ` (Libro p. ${b.bookPage})` : ""}:</strong> ${escapeHtml(b.label)}</li>`).join("")}</ul>`
+            : `<p class="muted">Sin marcadores guardados todavía.</p>`
+        }
+      </div>
+
+      <div>
+        <h3 style="font-size:0.96rem;margin-bottom:8px;">🎯 Preguntas Falladas / Adivinadas para Repaso (${missedQs.length})</h3>
+        ${
+          missedQs.length
+            ? missedQs
+                .map((q, idx) => {
+                  const ansTxt = q.multi ? q.answer.map((i) => q.options[i]).join(" + ") : q.options[q.answer];
+                  return `<div class="report-domain-row">
+                    <strong>${idx + 1}. ${escapeHtml(q.question)}</strong>
+                    <div style="font-size:0.84rem;color:var(--success);margin-top:4px;"><strong>Respuesta:</strong> ${escapeHtml(ansTxt)}</div>
+                    <div class="muted" style="font-size:0.82rem;margin-top:3px;">${escapeHtml(q.explanation)}</div>
+                  </div>`;
+                })
+                .join("")
+            : `<p class="muted">¡Excelente! No tienes preguntas pendientes en tu lista de repaso.</p>`
+        }
+      </div>
+    `;
+
+    modal.classList.remove("hidden");
+  }
+
+  function downloadNotebookMarkdown() {
+    const { user, notesList, highlightsList, bookmarks, missedQs } = buildStudyNotebookData();
+    const lines = [
+      `# Cuaderno de Apuntes — CCNA 200-301`,
+      `- **Estudiante:** ${user ? user.name : "Estudiante"}`,
+      `- **Fecha:** ${new Date().toLocaleDateString("es-ES")}`,
+      ``,
+      `## Notas por Capítulo (${notesList.length})`
+    ];
+    if (!notesList.length) lines.push("_Sin notas registradas._");
+    notesList.forEach((n) => {
+      lines.push(`\n### ${n.ch.volume === 2 ? `Vol.2 Cap.${n.ch.volChapter}` : `Cap.${n.ch.id}`}: ${n.ch.titleEs} (Libro p. ${n.ch.bookPage})\n${n.text}`);
+    });
+
+    lines.push(`\n## Resaltados del PDF (${highlightsList.length})`);
+    if (!highlightsList.length) lines.push("_Sin resaltados._");
+    highlightsList.forEach((h) => lines.push(`- **[Vol.${h.vol} · PDF p.${h.page}]** ${h.text}`));
+
+    lines.push(`\n## Marcadores del PDF (${bookmarks.length})`);
+    if (!bookmarks.length) lines.push("_Sin marcadores._");
+    bookmarks.forEach((b) => lines.push(`- **PDF p.${b.page}${b.bookPage ? ` (Libro p.${b.bookPage})` : ""}:** ${b.label}`));
+
+    lines.push(`\n## Preguntas para Repaso (${missedQs.length})`);
+    if (!missedQs.length) lines.push("_Sin preguntas pendientes._");
+    missedQs.forEach((q, idx) => {
+      const ansTxt = q.multi ? q.answer.map((i) => q.options[i]).join(" + ") : q.options[q.answer];
+      lines.push(`\n${idx + 1}. **${q.question}**\n   - **Respuesta:** ${ansTxt}\n   - **Explicación:** ${q.explanation}`);
+    });
+
+    const slug = user ? `-${user.username}` : "";
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `cuaderno-ccna${slug}-${new Date().toISOString().slice(0, 10)}.md`;
+    a.click();
+    toast("📓 Cuaderno Markdown descargado.");
   }
 
   function renderQuizHistory() {
@@ -2133,6 +2275,11 @@ window.CCNA_APP = (function () {
     document.getElementById("btn-open-report")?.addEventListener("click", () => openReadinessReport());
     document.getElementById("btn-close-report-modal")?.addEventListener("click", () => document.getElementById("report-modal").classList.add("hidden"));
     document.getElementById("btn-print-report")?.addEventListener("click", () => window.print());
+    document.getElementById("btn-open-notebook")?.addEventListener("click", openStudyNotebook);
+    document.getElementById("btn-open-notebook-ch")?.addEventListener("click", openStudyNotebook);
+    document.getElementById("btn-close-notebook-modal")?.addEventListener("click", () => document.getElementById("notebook-modal").classList.add("hidden"));
+    document.getElementById("btn-download-notebook-md")?.addEventListener("click", downloadNotebookMarkdown);
+    document.getElementById("btn-print-notebook")?.addEventListener("click", () => window.print());
     window.CCNA_SUBNET.init();
     if (window.CCNA_VISUAL) window.CCNA_VISUAL.init();
     window.CCNA_CLI.init();
@@ -2149,6 +2296,7 @@ window.CCNA_APP = (function () {
     toast,
     refreshDashboard: renderDashboard,
     refreshChapters: renderChaptersView,
+    openPdfVolumePage: (pdfPage, volume) => openPdfAtPage(pdfPage, `Volumen ${volume}`, pdfPage, volume),
     switchView
   };
 })();

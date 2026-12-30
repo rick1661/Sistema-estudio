@@ -1517,7 +1517,67 @@ body {
   opacity: 0.28;
   line-height: 1;
   user-select: text;
+  z-index: 3;
 }
+
+.pdf-page-container .highlightLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.pdf-hl-rect {
+  position: absolute;
+  opacity: 0.38;
+  border-radius: 2px;
+  mix-blend-mode: multiply;
+}
+
+.pdf-page-container.night-mode .pdf-hl-rect {
+  mix-blend-mode: screen;
+  opacity: 0.35;
+}
+
+.pdf-search-bar {
+  width: 100%;
+  max-width: 900px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.pdf-search-results {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pdf-page-container .textLayer span.pdf-search-hit {
+  background: rgba(249, 115, 22, 0.85) !important;
+  color: transparent !important;
+  border-radius: 2px;
+}
+
+.hl-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(15, 23, 42, 0.5);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s;
+}
+
+.hl-dot:hover { transform: scale(1.18); }
 
 .pdf-page-container .textLayer ::selection {
   background: rgba(56, 189, 248, 0.55);
@@ -2158,7 +2218,8 @@ body {
 @media print {
   body { background: #fff !important; color: #0f172a !important; }
   .app-shell, .toast-container, .no-print, #pdf-modal, #fc-modal, #auth-modal { display: none !important; }
-  #report-modal {
+  #report-modal.hidden, #notebook-modal.hidden { display: none !important; }
+  #report-modal:not(.hidden), #notebook-modal:not(.hidden) {
     position: static !important;
     background: none !important;
     padding: 0 !important;

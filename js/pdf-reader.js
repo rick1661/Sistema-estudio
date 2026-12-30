@@ -56,6 +56,8 @@ window.CCNA_PDF_READER = (function () {
   let lastTranslatedText = "";
   let autoTranslateSelection = true;
   let selectionDebounce = null;
+  let lastSelectionMeta = null; // { text, pageNum, rects: [{x,y,w,h}] }
+  let activeSearchQuery = "";
   let ttsSpeaking = false;
   let ttsRate = 1.05;
   const pageTranslationCache = {};
@@ -256,6 +258,134 @@ window.CCNA_PDF_READER = (function () {
         renderBookmarksList();
       });
     });
+    renderHighlightsSideList();
+  }
+
+  function renderHighlightsSideList() {
+    const box = document.getElementById("pdf-highlights-list");
+    if (!box) return;
+    const allMap = window.CCNA_STATE.get().pdfReading?.highlights || {};
+    const entries = [];
+    Object.entries(allMap).forEach(([key, arr]) => {
+      const m = key.match(/^v(\d+):(\d+)$/);
+      const vol = m ? Number(m[1]) : 1;
+      const pg = m ? Number(m[2]) : 1;
+      (arr || []).forEach((h) => entries.push({ ...h, pageKey: key, vol, page: pg }));
+    });
+    entries.sort((a, b) => (a.vol - b.vol) || (a.page - b.page));
+
+    if (!entries.length) {
+      box.innerHTML = `<p class="muted" style="font-size:0.8rem;">Subraya texto en el PDF y elige un color (🟡 🟢 🌸) para guardarlo como resaltado persistente.</p>`;
+      return;
+    }
+
+    box.innerHTML = entries
+      .map(
+        (h) => `<div class="glossary-item" data-hl-jump="${h.page}" data-hl-vol="${h.vol}" style="cursor:pointer;border-left:4px solid ${h.color};display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div>
+            <div class="glossary-en">🖍️ Vol.${h.vol} · PDF p. ${h.page}</div>
+            <div class="glossary-es">${escapeHtml(h.text)}</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-ghost" data-hl-del-key="${h.pageKey}" data-hl-del-id="${h.id}" title="Borrar resaltado">✕</button>
+        </div>`
+      )
+      .join("");
+
+    box.querySelectorAll("[data-hl-jump]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("[data-hl-del-id]")) return;
+        const targetVol = Number(el.dataset.hlVol);
+        const targetPage = Number(el.dataset.hlJump);
+        if (targetVol === currentVolume) renderPage(targetPage);
+        else window.CCNA_APP?.openPdfVolumePage?.(targetPage, targetVol);
+      });
+    });
+
+    box.querySelectorAll("[data-hl-del-id]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.CCNA_STATE.removePdfHighlight(btn.dataset.hlDelKey, btn.dataset.hlDelId);
+        renderHighlightsOnPage(currentPage, document.getElementById("pdf-highlight-layer"));
+        if (twoPageMode) renderHighlightsOnPage(currentPage + 1, document.getElementById("pdf-highlight-layer-2"));
+        renderHighlightsSideList();
+      });
+    });
+  }
+
+  function renderHighlightsOnPage(pageNum, hlLayerEl) {
+    if (!hlLayerEl) return;
+    hlLayerEl.innerHTML = "";
+    const key = `v${currentVolume}:${pageNum}`;
+    const list = (window.CCNA_STATE.get().pdfReading?.highlights || {})[key] || [];
+    list.forEach((h) => {
+      (h.rects || []).forEach((r) => {
+        const div = document.createElement("div");
+        div.className = "pdf-hl-rect";
+        div.style.left = `${(r.x * 100).toFixed(3)}%`;
+        div.style.top = `${(r.y * 100).toFixed(3)}%`;
+        div.style.width = `${(r.w * 100).toFixed(3)}%`;
+        div.style.height = `${(r.h * 100).toFixed(3)}%`;
+        div.style.background = h.color || "#fde047";
+        div.title = h.text;
+        hlLayerEl.appendChild(div);
+      });
+    });
+  }
+
+  function applySearchHighlightsToTextLayer(textLayerEl) {
+    if (!textLayerEl) return;
+    const q = activeSearchQuery.trim().toLowerCase();
+    textLayerEl.querySelectorAll("span").forEach((sp) => {
+      sp.classList.toggle("pdf-search-hit", Boolean(q && sp.textContent.toLowerCase().includes(q)));
+    });
+  }
+
+  async function searchInChapter(query) {
+    activeSearchQuery = String(query || "").trim();
+    const resBox = document.getElementById("pdf-search-results");
+    applySearchHighlightsToTextLayer(document.getElementById("pdf-text-layer"));
+    if (twoPageMode) applySearchHighlightsToTextLayer(document.getElementById("pdf-text-layer-2"));
+
+    if (!activeSearchQuery || !pdfDoc) {
+      if (resBox) resBox.innerHTML = "";
+      return;
+    }
+
+    if (resBox) resBox.innerHTML = `<span class="muted" style="font-size:0.78rem;">Buscando "${escapeHtml(activeSearchQuery)}"...</span>`;
+    const qLow = activeSearchQuery.toLowerCase();
+    const start = currentPage;
+    const end = Math.min(totalPages, currentPage + 24);
+    const matches = [];
+
+    for (let p = start; p <= end; p++) {
+      try {
+        const pg = await pdfDoc.getPage(p);
+        const tc = await pg.getTextContent();
+        const full = tc.items.map((it) => it.str || "").join(" ").toLowerCase();
+        if (full.includes(qLow)) {
+          let count = 0;
+          let idx = 0;
+          while ((idx = full.indexOf(qLow, idx)) !== -1) { count++; idx += qLow.length; }
+          matches.push({ page: p, count });
+        }
+      } catch {}
+    }
+
+    if (!resBox) return;
+    if (!matches.length) {
+      resBox.innerHTML = `<span class="muted" style="font-size:0.78rem;">Sin coincidencias en las próximas 25 páginas (p. ${start}–${end}).</span>`;
+      return;
+    }
+
+    resBox.innerHTML = `<span class="muted" style="font-size:0.76rem;">Coincidencias:</span> ` +
+      matches
+        .slice(0, 10)
+        .map((m) => `<button type="button" class="chip ${m.page === currentPage ? "active" : ""}" data-srch-pg="${m.page}" style="padding:2px 8px;font-size:0.74rem;">p. ${m.page} (${m.count})</button>`)
+        .join("");
+
+    resBox.querySelectorAll("[data-srch-pg]").forEach((b) => {
+      b.addEventListener("click", () => renderPage(Number(b.dataset.srchPg)));
+    });
   }
 
   function stopTts() {
@@ -384,7 +514,7 @@ window.CCNA_PDF_READER = (function () {
     }
   }
 
-  async function renderSinglePageToSlot(pageNum, canvasEl, textLayerEl, wrapEl, scaleToUse) {
+  async function renderSinglePageToSlot(pageNum, canvasEl, textLayerEl, hlLayerEl, wrapEl, scaleToUse) {
     const page = await pdfDoc.getPage(pageNum);
     const viewport = page.getViewport({ scale: scaleToUse });
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -420,6 +550,9 @@ window.CCNA_PDF_READER = (function () {
       });
       if (tlTask && tlTask.promise) await tlTask.promise;
     }
+
+    renderHighlightsOnPage(pageNum, hlLayerEl);
+    applySearchHighlightsToTextLayer(textLayerEl);
   }
 
   async function renderPage(num) {
@@ -464,11 +597,11 @@ window.CCNA_PDF_READER = (function () {
 
     try {
       const effectiveScale = twoPageMode ? Math.min(currentScale, 0.95) : currentScale;
-      await renderSinglePageToSlot(currentPage, canvas, textLayerDiv, pageWrap, effectiveScale);
+      await renderSinglePageToSlot(currentPage, canvas, textLayerDiv, document.getElementById("pdf-highlight-layer"), pageWrap, effectiveScale);
 
       if (twoPageMode && currentPage + 1 <= totalPages && pageWrap2 && canvas2 && textLayer2) {
         pageWrap2.classList.remove("hidden");
-        await renderSinglePageToSlot(currentPage + 1, canvas2, textLayer2, pageWrap2, effectiveScale);
+        await renderSinglePageToSlot(currentPage + 1, canvas2, textLayer2, document.getElementById("pdf-highlight-layer-2"), pageWrap2, effectiveScale);
       } else if (pageWrap2) {
         pageWrap2.classList.add("hidden");
       }
@@ -503,6 +636,20 @@ window.CCNA_PDF_READER = (function () {
       hideSelectionPopover();
       return;
     }
+
+    // Capture normalized [0..1] highlight rectangles so highlights scale cleanly at any zoom
+    const hostWrap = document.getElementById(inside2 ? "pdf-page-container-2" : "pdf-page-container");
+    const hostRect = hostWrap ? hostWrap.getBoundingClientRect() : null;
+    const rawRects = Array.from(range.getClientRects()).filter((r) => r.width > 2 && r.height > 2);
+    const normRects = hostRect && hostRect.width > 0 && hostRect.height > 0
+      ? rawRects.map((r) => ({
+          x: Math.max(0, (r.left - hostRect.left) / hostRect.width),
+          y: Math.max(0, (r.top - hostRect.top) / hostRect.height),
+          w: Math.min(1, r.width / hostRect.width),
+          h: Math.min(1, r.height / hostRect.height)
+        }))
+      : [];
+    lastSelectionMeta = { text, pageNum: inside2 ? currentPage + 1 : currentPage, isSlot2: inside2, rects: normRects };
 
     // Show floating quick-action popover above selection
     const pop = document.getElementById("pdf-selection-popover");
@@ -745,6 +892,40 @@ window.CCNA_PDF_READER = (function () {
       const txt = document.getElementById("pdf-selection-popover").dataset.selText;
       hideSelectionPopover();
       if (txt) saveSnippetToChapterNotes(txt, "");
+    });
+
+    document.querySelectorAll("[data-hl-color]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!lastSelectionMeta || !lastSelectionMeta.rects.length) return;
+        const color = btn.dataset.hlColor;
+        const key = `v${currentVolume}:${lastSelectionMeta.pageNum}`;
+        window.CCNA_STATE.addPdfHighlight(key, {
+          text: lastSelectionMeta.text.slice(0, 320),
+          color,
+          rects: lastSelectionMeta.rects
+        });
+        renderHighlightsOnPage(
+          lastSelectionMeta.pageNum,
+          document.getElementById(lastSelectionMeta.isSlot2 ? "pdf-highlight-layer-2" : "pdf-highlight-layer")
+        );
+        renderHighlightsSideList();
+        hideSelectionPopover();
+        window.getSelection()?.removeAllRanges();
+        window.CCNA_APP?.toast("🖍️ Resaltado guardado en tu base de datos.");
+      });
+    });
+
+    const searchForm = document.getElementById("pdf-search-form");
+    if (searchForm) {
+      searchForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        searchInChapter(document.getElementById("pdf-search-input").value);
+      });
+    }
+    document.getElementById("pdf-search-clear")?.addEventListener("click", () => {
+      const inp = document.getElementById("pdf-search-input");
+      if (inp) inp.value = "";
+      searchInChapter("");
     });
 
     // Translation action buttons
