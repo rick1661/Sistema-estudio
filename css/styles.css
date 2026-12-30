@@ -829,6 +829,37 @@ body {
 .chapter-card-title { font-weight: 650; font-size: 0.92rem; }
 .chapter-card-en { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
 
+.chapter-read-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.chapter-read-track {
+  flex: 1;
+  height: 5px;
+}
+
+.chapter-read-pct {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.chapter-read-pct.has-progress {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.chapter-detail-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
 .status-pill {
   font-size: 0.7rem;
   padding: 2px 8px;

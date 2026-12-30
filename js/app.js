@@ -542,6 +542,13 @@ window.CCNA_APP = (function () {
           const part = getPartById(ch.partId);
           const dk = diktaMap[ch.id];
           const rg = window.CCNA_DATA.getChapterPageRange(ch);
+          const savedPg = window.CCNA_STATE.getChapterPdfPage(ch.id);
+          let readPct = 0;
+          if (savedPg && rg && savedPg >= rg.startPdf) {
+            readPct = Math.min(100, Math.round(((Math.min(savedPg, rg.endPdf) - rg.startPdf + 1) / rg.pageCount) * 100));
+          } else if (st === "done") {
+            readPct = 100;
+          }
           return `
             <div class="chapter-card ${ch.id === selectedChapterId ? "selected" : ""}" data-cid="${ch.id}">
               <div class="chapter-card-top">
@@ -550,6 +557,12 @@ window.CCNA_APP = (function () {
               </div>
               <div class="chapter-card-title">${escapeHtml(ch.titleEs)}</div>
               <div class="chapter-card-en">${escapeHtml(ch.title)}</div>
+              <div class="chapter-read-row">
+                <div class="progress-track chapter-read-track">
+                  <div class="progress-fill" style="width:${readPct}%;background:${readPct === 100 ? "var(--success)" : "var(--primary)"}"></div>
+                </div>
+                <span class="chapter-read-pct mono ${readPct > 0 ? "has-progress" : ""}">${readPct}% leído</span>
+              </div>
             </div>
           `;
         })
@@ -577,8 +590,16 @@ window.CCNA_APP = (function () {
     const savedChapterPage = window.CCNA_STATE.getChapterPdfPage(ch.id);
     const hasProgressInCh = Boolean(savedChapterPage && savedChapterPage > pdfPage && (!rg || savedChapterPage <= rg.endPdf));
     const resumePage = hasProgressInCh ? savedChapterPage : pdfPage;
-    const chPct = hasProgressInCh && rg ? Math.min(100, Math.round(((resumePage - rg.startPdf + 1) / rg.pageCount) * 100)) : 0;
     const status = window.CCNA_STATE.getChapterStatus(ch.id);
+    let chPct = 0;
+    if (savedChapterPage && rg && savedChapterPage >= rg.startPdf) {
+      chPct = Math.min(100, Math.round(((Math.min(savedChapterPage, rg.endPdf) - rg.startPdf + 1) / rg.pageCount) * 100));
+    } else if (status === "done") {
+      chPct = 100;
+    }
+    const pagesReadInCh = savedChapterPage && rg && savedChapterPage >= rg.startPdf
+      ? Math.min(rg.pageCount, Math.min(savedChapterPage, rg.endPdf) - rg.startPdf + 1)
+      : (status === "done" && rg ? rg.pageCount : 0);
     const savedNote = window.CCNA_STATE.get().chapterNotes[ch.id] || "";
     const diktaPrev = (window.CCNA_STATE.get().diktaScores || {})[ch.id];
     const chapterQuestions = window.CCNA_DATA.QUIZZES.filter((q) => q.chapterId === ch.id && !q.multi).slice(0, 3);
@@ -588,7 +609,14 @@ window.CCNA_APP = (function () {
         <div>
           <span class="pill" style="background:${part.color}22;color:${part.color};">${part.volume === 2 ? `Vol. 2 · ${part.roman}` : `Parte ${part.roman}`}: ${part.titleEs}</span>
           <h2 style="margin-top:8px;font-size:1.3rem;">Capítulo ${ch.volChapter || ch.id}: ${escapeHtml(ch.titleEs)}</h2>
-          <div class="muted">${escapeHtml(ch.title)} · 📖 Libro p. <strong>${rg.startBook}–${rg.endBook}</strong> · PDF p. <strong>${rg.startPdf}–${rg.endPdf}</strong> (${rg.pageCount} págs.)${hasProgressInCh ? ` · Vas en PDF p. <strong>${resumePage}</strong> (${chPct}%)` : ""} · ⏱️ ~${ch.estMinutes} min</div>
+          <div class="muted">${escapeHtml(ch.title)} · 📖 Libro p. <strong>${rg.startBook}–${rg.endBook}</strong> · PDF p. <strong>${rg.startPdf}–${rg.endPdf}</strong> (${rg.pageCount} págs.) · ⏱️ ~${ch.estMinutes} min</div>
+          <div class="chapter-detail-progress">
+            <div class="progress-track" style="flex:1;max-width:260px;height:7px;">
+              <div class="progress-fill" style="width:${chPct}%;background:${chPct === 100 ? "var(--success)" : "var(--primary)"}"></div>
+            </div>
+            <span class="mono" style="font-size:0.8rem;font-weight:700;color:${chPct === 100 ? "var(--success)" : "var(--primary)"};">${chPct}% leído</span>
+            <span class="muted" style="font-size:0.78rem;">(${pagesReadInCh}/${rg.pageCount} págs.${hasProgressInCh ? ` · PDF p. ${resumePage}` : ""})</span>
+          </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;">
           <div class="status-selector">
