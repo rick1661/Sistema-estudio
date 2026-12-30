@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CCNA 200-301 Study Hub — Vol. 1 y Vol. 2 (Wendell Odom)</title>
+  <link rel="stylesheet" href="vendor/pdfjs/pdf_viewer.min.css" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="7" width="20" height="10" rx="2" />
+            <path d="M6 12h.01M10 12h.01M14 12h4" />
+            <path d="M8 7V4M16 7V4M8 17v3M16 17v3" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">CCNA 200-301</div>
+          <div class="brand-sub">Study Hub · Vol. 1 &amp; 2</div>
+        </div>
+      </div>
+
+      <!-- Active User Profile Card -->
+      <div class="user-card" id="sidebar-user-card" title="Gestionar perfil o cambiar usuario">
+        <div class="user-avatar" id="sidebar-user-avatar">?</div>
+        <div class="user-meta">
+          <div class="user-name" id="sidebar-user-name">Sin sesión</div>
+          <div class="user-handle" id="sidebar-user-handle">Haz clic para entrar</div>
+        </div>
+        <button class="icon-btn btn-user-switch" id="btn-open-users" title="Cambiar / Gestionar usuarios">⇄</button>
+      </div>
+
+      <nav class="nav-menu" aria-label="Navegación principal">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">📊</span>
+          <span>Panel de Control</span>
+        </button>
+        <button class="nav-item" data-view="chapters">
+          <span class="nav-icon">📚</span>
+          <span>48 Capítulos</span>
+          <span class="nav-badge" id="nav-chapters-badge">0/48</span>
+        </button>
+        <button class="nav-item" data-view="quizzes">
+          <span class="nav-icon">📝</span>
+          <span>Exámenes y Quizzes</span>
+          <span class="nav-badge" id="nav-quiz-badge">138</span>
+        </button>
+        <button class="nav-item" data-view="flashcards">
+          <span class="nav-icon">🗂️</span>
+          <span>Flashcards SRS</span>
+          <span class="nav-badge" id="nav-fc-badge">108</span>
+        </button>
+        <button class="nav-item" data-view="subnetting">
+          <span class="nav-icon">🧮</span>
+          <span>Lab de Subnetting</span>
+        </button>
+        <button class="nav-item" data-view="visual">
+          <span class="nav-icon">🗺️</span>
+          <span>Simuladores Visuales</span>
+        </button>
+        <button class="nav-item" data-view="cli">
+          <span class="nav-icon">💻</span>
+          <span>Simulador Cisco IOS</span>
+          <span class="nav-badge" id="nav-cli-badge">0/18</span>
+        </button>
+        <button class="nav-item" data-view="reference">
+          <span class="nav-icon">📋</span>
+          <span>Tablas y Apéndice A</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="db-status-bar" id="db-status-bar" title="Estado de la base de datos en disco">
+          <span class="status-dot" id="db-status-dot"></span>
+          <span id="db-status-text">Conectando BD...</span>
+        </div>
+
+        <div class="pdf-box">
+          <div class="pdf-box-head">
+            <span>📖 Libro CCNA.pdf</span>
+            <span class="status-dot" id="pdf-status-dot" title="Sin vincular"></span>
+          </div>
+          <p class="pdf-box-desc" id="pdf-status-text">Vincula tu CCNA.pdf para abrir capítulos en su página exacta.</p>
+          <input type="file" id="pdf-file-input" accept="application/pdf" hidden />
+          <div class="pdf-box-actions">
+            <button class="btn btn-sm btn-primary" id="btn-link-pdf">Vincular PDF</button>
+            <button class="btn btn-sm btn-ghost hidden" id="btn-open-pdf-toc">Abrir</button>
+          </div>
+        </div>
+
+        <div class="backup-row">
+          <button class="btn btn-xs btn-ghost" id="btn-export-progress" title="Exportar progreso JSON">↓ Exportar</button>
+          <button class="btn btn-xs btn-ghost" id="btn-import-progress" title="Importar progreso JSON">↑ Importar</button>
+          <input type="file" id="import-json-input" accept="application/json" hidden />
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main area -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-only" id="btn-toggle-sidebar" aria-label="Menú">☰</button>
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="search" id="global-search" placeholder="Buscar capítulos, comandos, conceptos (ej. OSPF, VLAN, EUI-64)..." />
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <!-- Pomodoro Timer -->
+          <div class="pomodoro-widget" title="Temporizador Pomodoro de Estudio">
+            <span class="pomo-mode" id="pomo-mode">Estudio</span>
+            <span class="pomo-time" id="pomo-time">25:00</span>
+            <button class="pomo-btn" id="pomo-toggle" title="Iniciar / Pausar">▶</button>
+            <button class="pomo-btn" id="pomo-reset" title="Reiniciar">↺</button>
+          </div>
+
+          <button class="icon-btn" id="btn-theme-toggle" title="Cambiar tema claro/oscuro">🌙</button>
+        </div>
+      </header>
+
+      <main class="content" id="main-content">
+        <!-- VIEW 1: DASHBOARD -->
+        <section class="view active" id="view-dashboard">
+          <div class="view-header">
+            <div>
+              <h1>Panel de Estudio CCNA 200-301</h1>
+              <p class="subtitle">Cobertura 100% Oficial: <strong>Volumen 1 (29 caps) + Volumen 2 (19 caps)</strong> · Wendell Odom</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-secondary hidden" id="btn-continue-pdf">📖 Continuar lectura</button>
+              <button class="btn btn-primary" id="btn-quick-quiz">⚡ Quiz Rápido (10 preg.)</button>
+              <button class="btn btn-secondary" id="btn-quick-subnet">🧮 Practicar Subnetting</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="dashboard-kpis"></div>
+
+          <div class="dashboard-grid">
+            <div class="stack-col">
+              <div class="card">
+                <div class="card-header">
+                  <h2>Progreso por Parte del Libro</h2>
+                  <span class="pill">Vol. 1 y Vol. 2</span>
+                </div>
+                <div class="parts-progress-list" id="dashboard-parts-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>🔥 Mapa de Calor de Dominio (Quizzes)</h2>
+                  <span class="muted" style="font-size:0.78rem;">Clic en un tema para reforzarlo</span>
+                </div>
+                <div class="heatmap-grid" id="dashboard-heatmap"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>🏅 Insignias CCNA y 🏆 Ranking de Perfiles</h2>
+                  <span class="pill" id="dashboard-badges-count">0/10</span>
+                </div>
+                <div id="dashboard-badges-area"></div>
+                <hr class="divider" />
+                <div id="dashboard-ranking-area"></div>
+              </div>
+            </div>
+
+            <div class="stack-col">
+              <div class="card">
+                <div class="card-header">
+                  <h2>🧠 Mi Repaso de Hoy (SM-2)</h2>
+                  <span class="pill">~10 min</span>
+                </div>
+                <div id="dashboard-daily-review"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>📅 Plan hacia tu Examen CCNA</h2>
+                  <button class="btn btn-xs btn-ghost" id="btn-edit-plan">Configurar</button>
+                </div>
+                <div id="dashboard-study-plan"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>🎯 Siguiente Paso Recomendado</h2>
+                </div>
+                <div id="dashboard-next-step"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>📈 Últimos Exámenes</h2>
+                  <button class="btn btn-xs btn-ghost" data-goto="quizzes">Ver todo</button>
+                </div>
+                <div id="dashboard-recent-quizzes"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: CHAPTERS -->
+        <section class="view" id="view-chapters">
+          <div class="view-header">
+            <div>
+              <h1>Ruta de Estudio — 48 Capítulos (Vol. 1 y Vol. 2)</h1>
+              <p class="subtitle">Explora resúmenes, trampas de examen, comandos IOS, Mini-Diagnósticos DIKTA y salto directo a tus PDFs de <code>Volumen 1</code> y <code>Volumen 2</code>.</p>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="chip-group" id="chapters-part-filters"></div>
+            <div class="filter-right">
+              <select id="chapters-status-filter" class="select-input">
+                <option value="all">Todos los estados</option>
+                <option value="todo">Pendientes</option>
+                <option value="in_progress">En progreso</option>
+                <option value="done">Dominados</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="chapters-layout">
+            <div class="chapters-list" id="chapters-list"></div>
+            <div class="chapter-detail card" id="chapter-detail">
+              <div class="empty-state">
+                <div class="empty-icon">📘</div>
+                <h3>Selecciona un capítulo</h3>
+                <p>Haz clic en cualquier capítulo de la lista para ver su guía de estudio completa, comandos Cisco IOS y tus notas.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: QUIZZES -->
+        <section class="view" id="view-quizzes">
+          <div class="view-header">
+            <div>
+              <h1>Simulacro CCNA, Quizzes y Drag & Drop</h1>
+              <p class="subtitle">Evalúa tu dominio por parte del libro, interpreta salidas <code>show</code>, haz simulacros cronometrados (300–1000) y resuelve retos Drag & Drop oficiales.</p>
+            </div>
+          </div>
+
+          <div class="tabs-bar" id="quiz-main-tabs">
+            <button class="tab-btn active" data-qtab="standard">📝 Preguntas y Simulacro (138)</button>
+            <button class="tab-btn" data-qtab="dragdrop">🔀 Retos Drag & Drop CCNA (6)</button>
+          </div>
+
+          <div class="quiz-main-panel active" id="quiz-panel-standard">
+          <div id="quiz-setup-panel" class="card">
+            <div class="quiz-config-grid">
+              <div class="form-group">
+                <label for="quiz-part-select">Temática / Parte del Libro</label>
+                <select id="quiz-part-select" class="select-input"></select>
+              </div>
+              <div class="form-group">
+                <label for="quiz-mode-select">Modo de Práctica</label>
+                <select id="quiz-mode-select" class="select-input">
+                  <option value="study">Modo Estudio (Explicación inmediata)</option>
+                  <option value="exam">Modo Examen CCNA (Cronometrado, nota 300–1000)</option>
+                  <option value="strict">🎓 Examen Real Cisco (Estricto · Sin volver atrás)</option>
+                  <option value="show">Lectura de Salidas Cisco IOS (show)</option>
+                  <option value="multi">Selección Múltiple Oficial (Elige 2)</option>
+                  <option value="missed">Repasar solo falladas / adivinadas</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="quiz-count-select">Cantidad de Preguntas</label>
+                <select id="quiz-count-select" class="select-input">
+                  <option value="10">10 preguntas</option>
+                  <option value="20">20 preguntas</option>
+                  <option value="30">30 preguntas</option>
+                  <option value="60">60 preguntas (Simulacro)</option>
+                  <option value="138">Todas disponibles (138)</option>
+                </select>
+              </div>
+            </div>
+            <div class="quiz-setup-footer">
+              <div class="muted" id="quiz-pool-info">64 preguntas disponibles</div>
+              <button class="btn btn-primary btn-lg" id="btn-start-quiz">Comenzar Evaluación</button>
+            </div>
+          </div>
+
+          <div id="quiz-active-panel" class="card hidden"></div>
+          <div id="quiz-result-panel" class="card hidden"></div>
+
+          <div class="card mt-16" id="quiz-history-card">
+            <div class="card-header">
+              <h2>Historial de Evaluaciones</h2>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-xs btn-primary" id="btn-open-report">🖨️ Reporte de Preparación</button>
+                <button class="btn btn-xs btn-ghost" id="btn-clear-missed">Limpiar lista de falladas</button>
+              </div>
+            </div>
+            <div id="quiz-history-list"></div>
+          </div>
+          </div>
+
+          <div class="quiz-main-panel" id="quiz-panel-dragdrop">
+            <div id="quiz-dragdrop-area"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: FLASHCARDS -->
+        <section class="view" id="view-flashcards">
+          <div class="view-header">
+            <div>
+              <h1>Flashcards con Repetición Espaciada (SRS)</h1>
+              <p class="subtitle">Memoriza puertos, distancias administrativas, estados STP, prefijos IPv6 y comandos IOS. Atajos: <kbd>Espacio</kbd> voltear, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> calificar.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-secondary" id="btn-open-new-fc">+ Nueva Flashcard</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="chip-group" id="fc-part-filters"></div>
+            <div class="filter-right">
+              <label class="toggle-label">
+                <input type="checkbox" id="fc-only-due" />
+                <span>Solo vencidas hoy (SM-2)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="fc-stage">
+            <div class="fc-meta-bar">
+              <span id="fc-counter">Tarjeta 1 de 72</span>
+              <span class="pill" id="fc-box-badge">Nivel 1 · Nueva</span>
+            </div>
+
+            <div class="flashcard-scene" id="flashcard-scene" tabindex="0" role="button" aria-label="Voltear flashcard">
+              <div class="flashcard" id="flashcard-el">
+                <div class="flashcard-face flashcard-front">
+                  <div class="fc-tag" id="fc-front-part">Parte I</div>
+                  <div class="fc-text" id="fc-front-text">Cargando...</div>
+                  <div class="fc-hint">Haz clic o presiona Espacio para ver la respuesta</div>
+                </div>
+                <div class="flashcard-face flashcard-back">
+                  <div class="fc-tag">Respuesta</div>
+                  <div class="fc-text fc-answer" id="fc-back-text"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fc-controls">
+              <button class="btn btn-danger-soft" id="fc-btn-r1" data-rate="1">1 · Otra vez (Hoy)</button>
+              <button class="btn btn-warn-soft" id="fc-btn-r2" data-rate="2">2 · Bien (+1d)</button>
+              <button class="btn btn-success-soft" id="fc-btn-r3" data-rate="3">3 · Fácil (+3d)</button>
+            </div>
+
+            <div class="fc-nav-row">
+              <button class="btn btn-ghost btn-sm" id="fc-prev">← Anterior</button>
+              <button class="btn btn-ghost btn-sm" id="fc-shuffle">🔀 Mezclar</button>
+              <button class="btn btn-ghost btn-sm" id="fc-next">Siguiente →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: SUBNETTING LAB -->
+        <section class="view" id="view-subnetting">
+          <div class="view-header">
+            <div>
+              <h1>Laboratorio de Subnetting IPv4 e IPv6</h1>
+              <p class="subtitle">Domina los capítulos 11–14 y 22–24 con práctica infinita paso a paso (método del Número Mágico) y visualizador binario.</p>
+            </div>
+          </div>
+
+          <div class="tabs-bar" id="subnet-tabs">
+            <button class="tab-btn active" data-subtab="drill">🎯 Entrenador Infinito IPv4</button>
+            <button class="tab-btn" data-subtab="speed">⚡ Speed 60s</button>
+            <button class="tab-btn" data-subtab="vlsm">📐 Diseñador VLSM</button>
+            <button class="tab-btn" data-subtab="calc">🔬 Calculadora Visual Binaria</button>
+            <button class="tab-btn" data-subtab="ipv6">🌐 Entrenador IPv6 y EUI-64</button>
+          </div>
+
+          <!-- Subtab 1: Infinite IPv4 Drill -->
+          <div class="subtab-panel active" id="subtab-drill">
+            <div class="card">
+              <div class="drill-top">
+                <div class="drill-level">
+                  <label for="drill-difficulty">Dificultad:</label>
+                  <select id="drill-difficulty" class="select-input">
+                    <option value="easy">Básico (/24, /25, /26, /30)</option>
+                    <option value="medium" selected>Intermedio (/17 a /30 — Examen CCNA)</option>
+                    <option value="hard">Avanzado (/9 a /30 + Wildcard)</option>
+                  </select>
+                </div>
+                <div class="drill-stats" id="drill-stats-pill">Aciertos: 0 · Racha: 0</div>
+              </div>
+
+              <div class="drill-problem" id="drill-problem-box"></div>
+
+              <form id="drill-form" class="drill-inputs">
+                <div class="form-group">
+                  <label for="ans-network">ID de Subred (Network ID)</label>
+                  <input type="text" id="ans-network" class="text-input mono" placeholder="ej. 192.168.10.64" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                  <label for="ans-first">Primer Host Utilizable</label>
+                  <input type="text" id="ans-first" class="text-input mono" placeholder="ej. 192.168.10.65" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                  <label for="ans-last">Último Host Utilizable</label>
+                  <input type="text" id="ans-last" class="text-input mono" placeholder="ej. 192.168.10.126" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                  <label for="ans-broadcast">Dirección de Broadcast</label>
+                  <input type="text" id="ans-broadcast" class="text-input mono" placeholder="ej. 192.168.10.127" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                  <label for="ans-hosts">Cantidad de Hosts Utilizables</label>
+                  <input type="number" id="ans-hosts" class="text-input mono" placeholder="ej. 62" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                  <label for="ans-wildcard">Máscara Wildcard (Opcional / OSPF)</label>
+                  <input type="text" id="ans-wildcard" class="text-input mono" placeholder="ej. 0.0.0.63" autocomplete="off" />
+                </div>
+
+                <div class="drill-actions">
+                  <button type="submit" class="btn btn-primary">✓ Comprobar Respuestas</button>
+                  <button type="button" class="btn btn-secondary" id="btn-show-magic">💡 Ver Método Magic Number</button>
+                  <button type="button" class="btn btn-ghost" id="btn-next-drill">Siguiente Ejercicio →</button>
+                </div>
+              </form>
+
+              <div id="drill-feedback" class="hidden"></div>
+            </div>
+          </div>
+
+          <!-- Subtab 1A: Speed Subnetting 60s -->
+          <div class="subtab-panel" id="subtab-speed">
+            <div class="card" id="speed-subnet-area"></div>
+          </div>
+
+          <!-- Subtab 1B: VLSM Designer -->
+          <div class="subtab-panel" id="subtab-vlsm">
+            <div class="card" id="vlsm-designer-area"></div>
+          </div>
+
+          <!-- Subtab 2: Binary Visualizer & Calculator -->
+          <div class="subtab-panel" id="subtab-calc">
+            <div class="card">
+              <div class="calc-input-row">
+                <div class="form-group">
+                  <label for="calc-ip">Dirección IPv4</label>
+                  <input type="text" id="calc-ip" class="text-input mono" value="172.16.75.40" />
+                </div>
+                <div class="form-group">
+                  <label for="calc-prefix">Prefijo CIDR: <strong id="calc-prefix-label">/20</strong></label>
+                  <input type="range" id="calc-prefix" min="8" max="32" value="20" class="range-input" />
+                </div>
+                <button class="btn btn-primary" id="btn-calc-random">🎲 Aleatorio</button>
+              </div>
+              <div id="calc-results"></div>
+            </div>
+          </div>
+
+          <!-- Subtab 3: IPv6 Trainer & EUI-64 -->
+          <div class="subtab-panel" id="subtab-ipv6">
+            <div class="two-col-grid">
+              <div class="card">
+                <div class="card-header">
+                  <h2>Abreviación y Expansión IPv6</h2>
+                  <button class="btn btn-xs btn-secondary" id="btn-new-ipv6">Nuevo Reto</button>
+                </div>
+                <div id="ipv6-drill-area"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>Calculadora EUI-64 (Cap. 24)</h2>
+                </div>
+                <p class="muted mb-12">Convierte una dirección MAC de 48 bits en un Interface ID de 64 bits paso a paso.</p>
+                <div class="form-group">
+                  <label for="eui-prefix">Prefijo de Red (/64)</label>
+                  <input type="text" id="eui-prefix" class="text-input mono" value="2001:db8:acad:1::" />
+                </div>
+                <div class="form-group">
+                  <label for="eui-mac">Dirección MAC (48 bits)</label>
+                  <input type="text" id="eui-mac" class="text-input mono" value="00:1A:2B:3C:4D:5E" />
+                </div>
+                <button class="btn btn-primary mt-8" id="btn-calc-eui">Calcular EUI-64</button>
+                <div id="eui-output" class="mt-16"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5B: VISUAL SIMULATORS (STP & PACKET WALKTHROUGH) -->
+        <section class="view" id="view-visual">
+          <div class="view-header">
+            <div>
+              <h1>Simuladores Visuales Interactivos</h1>
+              <p class="subtitle">Construye modelos mentales sólidos de <strong>Spanning Tree (Cap. 9)</strong> y del <strong>Viaje del Paquete L2/L3 + Tablas MAC (Caps. 1, 3 y 5)</strong>.</p>
+            </div>
+          </div>
+
+          <div class="tabs-bar" id="visual-tabs">
+            <button class="tab-btn active" data-vtab="stp">🌳 Spanning Tree (STP / RSTP)</button>
+            <button class="tab-btn" data-vtab="packet">📦 Viaje del Paquete (L2/L3 + MAC)</button>
+          </div>
+
+          <div class="visual-panel active" id="visual-panel-stp">
+            <div class="card" id="visual-stp-area"></div>
+          </div>
+
+          <div class="visual-panel" id="visual-panel-packet">
+            <div class="card" id="visual-packet-area"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: CISCO IOS CLI SIMULATOR -->
+        <section class="view" id="view-cli">
+          <div class="view-header">
+            <div>
+              <h1>Simulador Interactivo Cisco IOS CLI</h1>
+              <p class="subtitle">Practica comandos reales en un equipo o diseña redes completas en el <strong>Mini Packet Tracer Multi-Dispositivo</strong> con <code>ping</code> y <code>tracert</code> reales.</p>
+            </div>
+          </div>
+
+          <div class="tabs-bar" id="cli-mode-tabs">
+            <button class="tab-btn active" data-clitab="single">💻 1 Dispositivo (18 Labs)</button>
+            <button class="tab-btn" data-clitab="multi">🌐 Mini Packet Tracer (3 Topologías)</button>
+          </div>
+
+          <div class="cli-mode-panel active" id="cli-panel-single">
+          <div class="cli-layout">
+            <div class="cli-sidebar card">
+              <h3>Laboratorios Guiados (18)</h3>
+              <div class="chip-group mt-8" id="cli-lab-filters"></div>
+              <div class="lab-list" id="cli-lab-list"></div>
+              <hr class="divider" />
+              <div id="cli-lab-objectives"></div>
+            </div>
+
+            <div class="cli-terminal-card card">
+              <div class="terminal-header">
+                <div class="terminal-dots">
+                  <span class="dot red"></span>
+                  <span class="dot yellow"></span>
+                  <span class="dot green"></span>
+                </div>
+                <div class="terminal-title" id="cli-device-title">Cisco IOS — Switch</div>
+                <div class="terminal-actions">
+                  <button class="btn btn-xs btn-ghost" id="cli-btn-hint">💡 Pista</button>
+                  <button class="btn btn-xs btn-ghost" id="cli-btn-reset">↺ Reiniciar Lab</button>
+                </div>
+              </div>
+
+              <div class="terminal-output mono" id="cli-output"></div>
+
+              <div class="terminal-input-row mono">
+                <span class="terminal-prompt" id="cli-prompt">Switch&gt;</span>
+                <input type="text" id="cli-input" autocomplete="off" spellcheck="false" placeholder="Escribe un comando (ej. enable, ?, show vlan brief)..." />
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <div class="cli-mode-panel" id="cli-panel-multi">
+            <div id="cli-multi-area"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 7: QUICK REFERENCE / APPENDIX A -->
+        <section class="view" id="view-reference">
+          <div class="view-header">
+            <div>
+              <h1>Hojas de Referencia Rápida y Apéndice A</h1>
+              <p class="subtitle">Tablas obligatorias de memorizar para el CCNA 200-301, incluyendo el conversor Decimal–Binario–Hex del Apéndice A (p. 694).</p>
+            </div>
+          </div>
+
+          <div class="tabs-bar" id="ref-tabs">
+            <button class="tab-btn active" data-reftab="cidr">CIDR y Máscaras</button>
+            <button class="tab-btn" data-reftab="ad-ports">AD y Puertos</button>
+            <button class="tab-btn" data-reftab="ipv6-wifi">IPv6 y Wi-Fi</button>
+            <button class="tab-btn" data-reftab="appendix-a">Apéndice A (Dec/Bin/Hex)</button>
+            <button class="tab-btn" data-reftab="memory-tables">✍️ Memory Tables (Rellenar)</button>
+          </div>
+
+          <div id="ref-content"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: Interactive PDF Reader + Instant EN->ES Translator -->
+  <div class="modal-backdrop hidden" id="pdf-modal">
+    <div class="modal modal-pdf-pro" id="pdf-reader-shell">
+      <div class="modal-header pdf-toolbar-header">
+        <div class="pdf-title-group">
+          <h3 id="pdf-modal-title">Lector Interactivo CCNA.pdf</h3>
+          <span class="muted" id="pdf-modal-subtitle"></span>
+        </div>
+
+        <div class="pdf-nav-controls">
+          <button class="btn btn-xs btn-secondary" id="pdf-btn-prev" title="Página anterior (←)">◀</button>
+          <input type="number" id="pdf-page-input" class="text-input mono pdf-page-num" min="1" value="1" aria-label="Número de página PDF" />
+          <span class="muted mono" id="pdf-page-total" style="font-size:0.8rem;">/ 1095</span>
+          <button class="btn btn-xs btn-secondary" id="pdf-btn-next" title="Página siguiente (→)">▶</button>
+
+          <span class="pdf-sep"></span>
+
+          <button class="btn btn-xs btn-ghost" id="pdf-zoom-out" title="Alejar">−</button>
+          <span class="mono muted" id="pdf-zoom-label" style="font-size:0.78rem;min-width:42px;text-align:center;">120%</span>
+          <button class="btn btn-xs btn-ghost" id="pdf-zoom-in" title="Acercar">+</button>
+          <button class="btn btn-xs btn-ghost" id="pdf-zoom-fit" title="Ajustar al ancho">Ajustar</button>
+
+          <span class="pdf-sep"></span>
+
+          <button class="btn btn-xs btn-primary" id="pdf-btn-tr-page" title="Traducir toda la página actual al español">🌐 Traducir Página</button>
+          <button class="btn btn-xs btn-ghost" id="pdf-btn-bookmark" title="Guardar o quitar marcador en esta página">☆ Marcar</button>
+          <button class="btn btn-xs btn-ghost" id="pdf-btn-twopage" title="Vista de 2 páginas lado a lado">📖 2 Págs</button>
+          <button class="btn btn-xs btn-ghost" id="pdf-btn-toggle-side" title="Mostrar u ocultar panel lateral de traducción">◧ Traductor</button>
+          <button class="btn btn-xs btn-ghost" id="pdf-btn-night" title="Modo lectura nocturna">🌙 Noche</button>
+          <button class="btn btn-xs btn-ghost" id="pdf-btn-native" title="Alternar visor nativo">📄 Vista Nativa</button>
+          <button class="btn btn-xs btn-ghost" id="btn-pdf-newtab" title="Abrir en pestaña nueva">↗</button>
+          <button class="icon-btn" id="btn-close-pdf-modal" aria-label="Cerrar">✕</button>
+        </div>
+      </div>
+
+      <div class="pdf-reader-body">
+        <!-- Left: PDF.js Canvas + Selectable Text Layer -->
+        <div class="pdf-canvas-stage" id="pdf-canvas-stage">
+          <div class="pdf-page-loading hidden" id="pdf-page-loading">Renderizando página...</div>
+          <div class="pdf-pages-row">
+            <div class="pdf-page-container" id="pdf-page-container">
+              <canvas id="pdf-canvas"></canvas>
+              <div class="textLayer" id="pdf-text-layer"></div>
+            </div>
+            <div class="pdf-page-container hidden" id="pdf-page-container-2">
+              <canvas id="pdf-canvas-2"></canvas>
+              <div class="textLayer" id="pdf-text-layer-2"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Optional Native Iframe Fallback -->
+        <div class="pdf-native-wrap hidden" id="pdf-native-iframe-wrap"></div>
+
+        <!-- Right: Translation & Offline Glossary Side Panel -->
+        <aside class="pdf-side-pane">
+          <div class="tabs-bar" id="pdf-side-tabs" style="margin-bottom:10px;padding-bottom:8px;">
+            <button class="tab-btn active" data-pdftab="translate">🌐 Traductor</button>
+            <button class="tab-btn" data-pdftab="bookmarks">⭐ Marcadores</button>
+            <button class="tab-btn" data-pdftab="glossary">📖 Glosario</button>
+          </div>
+
+          <div class="pdf-side-panel active" id="pdf-side-translate">
+            <label class="toggle-label mb-12" style="font-size:0.82rem;">
+              <input type="checkbox" id="pdf-auto-translate" checked />
+              <span>⚡ Auto-traducir al subrayar texto en el PDF</span>
+            </label>
+
+            <form id="pdf-manual-tr-form" class="pdf-manual-form">
+              <textarea id="pdf-manual-tr-input" class="textarea-input" rows="2" placeholder="O pega aquí cualquier frase en inglés para traducir..."></textarea>
+              <button type="submit" class="btn btn-xs btn-secondary" style="align-self:flex-end;">Traducir texto</button>
+            </form>
+
+            <div class="pdf-tr-output" id="pdf-tr-output">
+              <div class="empty-state" style="padding:26px 10px;">
+                <div class="empty-icon">🌐</div>
+                <p style="font-size:0.86rem;"><strong>Subraya cualquier texto</strong> en el PDF para traducirlo al instante al español, o haz clic en <strong>🌐 Traducir Página</strong> arriba.</p>
+              </div>
+            </div>
+
+            <div class="pdf-tr-actions hidden" id="pdf-tr-actions">
+              <button class="btn btn-xs btn-secondary" id="btn-tr-speak">🔊 Escuchar ES</button>
+              <button class="btn btn-xs btn-secondary" id="btn-tr-copy">📋 Copiar</button>
+              <button class="btn btn-xs btn-primary" id="btn-tr-save-note">📝 Guardar en notas</button>
+              <button class="btn btn-xs btn-secondary" id="btn-tr-flashcard">🗂️ Crear Flashcard</button>
+            </div>
+          </div>
+
+          <div class="pdf-side-panel" id="pdf-side-bookmarks">
+            <div class="glossary-list" id="pdf-bookmarks-list"></div>
+          </div>
+
+          <div class="pdf-side-panel" id="pdf-side-glossary">
+            <input type="search" id="pdf-glossary-search" class="text-input mb-12" style="width:100%;" placeholder="Buscar término CCNA (ej. STP, SLAAC, OSPF)..." />
+            <div class="glossary-list" id="pdf-glossary-list"></div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Floating Selection Quick-Action Popover -->
+      <div class="pdf-sel-popover hidden" id="pdf-selection-popover">
+        <button class="btn btn-xs btn-primary" id="pop-btn-translate">🌐 Traducir ES</button>
+        <button class="btn btn-xs btn-secondary" id="pop-btn-note">📝 A notas</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: New Custom Flashcard -->
+  <div class="modal-backdrop hidden" id="fc-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Crear Flashcard Personalizada</h3>
+        <button class="icon-btn" id="btn-close-fc-modal" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="new-fc-form" class="modal-body">
+        <div class="form-group">
+          <label for="new-fc-part">Parte del Libro</label>
+          <select id="new-fc-part" class="select-input"></select>
+        </div>
+        <div class="form-group">
+          <label for="new-fc-front">Pregunta / Concepto (Frente)</label>
+          <textarea id="new-fc-front" class="textarea-input" rows="3" required placeholder="Ej. ¿Cuál es la distancia administrativa de OSPF?"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="new-fc-back">Respuesta (Reverso)</label>
+          <textarea id="new-fc-back" class="textarea-input" rows="3" required placeholder="Ej. 110"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-fc-modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Flashcard</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: User Auth & Profile Switcher -->
+  <div class="modal-backdrop hidden" id="auth-modal">
+    <div class="modal modal-auth">
+      <div class="modal-header">
+        <div>
+          <h3 id="auth-modal-title">Perfiles de Estudio CCNA</h3>
+          <span class="muted" id="auth-modal-subtitle">Cada usuario guarda su propio progreso, notas, exámenes y flashcards.</span>
+        </div>
+        <button class="icon-btn" id="btn-close-auth-modal" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="tabs-bar" id="auth-tabs" style="margin-bottom:8px;">
+          <button class="tab-btn active" data-authtab="profiles">👥 Perfiles</button>
+          <button class="tab-btn" data-authtab="register">➕ Nuevo Usuario</button>
+          <button class="tab-btn hidden" data-authtab="account" id="tab-btn-account">⚙️ Mi Perfil</button>
+        </div>
+
+        <!-- Tab 1: Profiles / Login -->
+        <div class="auth-panel active" id="auth-panel-profiles">
+          <div id="auth-profiles-list" class="profiles-list"></div>
+
+          <form id="auth-pin-form" class="pin-prompt hidden">
+            <div class="form-group">
+              <label for="auth-pin-input" id="auth-pin-label">Ingresa la contraseña / PIN</label>
+              <div style="display:flex;gap:8px;">
+                <input type="password" id="auth-pin-input" class="text-input" style="flex:1;" placeholder="Contraseña o PIN..." autocomplete="current-password" />
+                <button type="submit" class="btn btn-primary">Entrar</button>
+                <button type="button" class="btn btn-ghost" id="btn-cancel-pin">Cancelar</button>
+              </div>
+            </div>
+            <div class="auth-error hidden" id="auth-pin-error"></div>
+          </form>
+
+          <div class="auth-footer-bar" id="auth-profiles-footer">
+            <button class="btn btn-secondary btn-sm" id="btn-goto-register">+ Crear nuevo usuario</button>
+            <button class="btn btn-ghost btn-sm hidden" id="btn-logout-user">Cerrar sesión</button>
+          </div>
+        </div>
+
+        <!-- Tab 2: Register New User -->
+        <div class="auth-panel" id="auth-panel-register">
+          <form id="auth-register-form" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="form-group">
+              <label for="reg-name">Nombre completo o apodo</label>
+              <input type="text" id="reg-name" class="text-input" required placeholder="Ej. Ricardo, Ana, Carlos..." autocomplete="name" />
+            </div>
+            <div class="form-group">
+              <label for="reg-username">Nombre de usuario (sin espacios)</label>
+              <input type="text" id="reg-username" class="text-input mono" required placeholder="Ej. ricardo" autocomplete="username" />
+            </div>
+            <div class="form-group">
+              <label for="reg-password">Contraseña o PIN <span class="muted">(opcional, déjalo vacío para acceso rápido)</span></label>
+              <input type="password" id="reg-password" class="text-input" placeholder="Ej. 1234 o tu clave personal" autocomplete="new-password" />
+            </div>
+            <div class="form-group">
+              <label>Color de avatar</label>
+              <div class="color-picker-row" id="reg-color-picker"></div>
+            </div>
+            <div class="auth-error hidden" id="auth-reg-error"></div>
+            <div class="modal-footer">
+              <button type="submit" class="btn btn-primary">Crear Perfil y Comenzar</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tab 3: Edit Current Profile -->
+        <div class="auth-panel" id="auth-panel-account">
+          <form id="auth-account-form" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="form-group">
+              <label for="acc-name">Nombre del perfil</label>
+              <input type="text" id="acc-name" class="text-input" required />
+            </div>
+            <div class="form-group">
+              <label for="acc-password">Nueva contraseña / PIN <span class="muted">(dejar vacío para mantener la actual)</span></label>
+              <input type="password" id="acc-password" class="text-input" placeholder="Nueva contraseña o PIN..." />
+            </div>
+            <label class="toggle-label">
+              <input type="checkbox" id="acc-remove-pwd" />
+              <span>Quitar contraseña (acceso directo con un clic)</span>
+            </label>
+            <div class="form-group">
+              <label>Color de avatar</label>
+              <div class="color-picker-row" id="acc-color-picker"></div>
+            </div>
+            <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;">
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-danger-soft btn-sm" id="btn-reset-user-progress">Reiniciar mi progreso</button>
+                <button type="button" class="btn btn-danger-soft btn-sm" id="btn-delete-active-user">Eliminar usuario</button>
+              </div>
+              <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Printable CCNA Readiness Report -->
+  <div class="modal-backdrop hidden" id="report-modal">
+    <div class="modal modal-report">
+      <div class="modal-header no-print">
+        <div>
+          <h3>🖨️ Reporte de Preparación CCNA 200-301</h3>
+          <span class="muted">Diagnóstico por dominios oficiales · Listo para imprimir o guardar como PDF</span>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-sm btn-primary" id="btn-print-report">🖨️ Imprimir / Guardar PDF</button>
+          <button class="icon-btn" id="btn-close-report-modal" aria-label="Cerrar">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="report-printable-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- Classic scripts for 100% file:// and http:// compatibility -->
+  <script defer src="vendor/pdfjs/pdf.min.js"></script>
+  <script defer src="js/data-chapters.js"></script>
+  <script defer src="js/data-quizzes.js"></script>
+  <script defer src="js/data-flashcards.js"></script>
+  <script defer src="js/data-labs.js"></script>
+  <script defer src="js/data-vol2.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="js/subnetting.js"></script>
+  <script defer src="js/visual-labs.js"></script>
+  <script defer src="js/phase3-recall.js"></script>
+  <script defer src="js/pdf-reader.js"></script>
+  <script defer src="js/cli-sim.js"></script>
+  <script defer src="js/multi-cli.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>

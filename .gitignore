@@ -1,0 +1,14 @@
+# Omitir todos los libros PDF para respetar derechos de autor
+*.pdf
+*.PDF
+
+# Omitir base de datos local de usuarios, contraseñas/PIN, notas y caché de traducciones
+data/
+
+# Archivos temporales y del sistema operativo
+*.bak
+*.tmp
+*.log
+Thumbs.db
+.DS_Store
+desktop.ini
